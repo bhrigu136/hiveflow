@@ -70,13 +70,13 @@
             </div>
         </div>
 
-        <div class="gh-panel">
+        <div class="gh-panel gh-panel--graph">
             <div class="gh-panel-head"><h2>Commit graph</h2><span>{{ recent_commits|length }} recent commits</span></div>
             <div id="gitGraph" class="gh-graph"></div>
         </div>
 
         <div class="gh-grid">
-            <div class="gh-panel">
+            <div class="gh-panel gh-panel--list">
                 <div class="gh-panel-head"><h2>Recent commits</h2></div>
                 <div class="gh-list">
                     {% for commit in recent_commits %}
@@ -94,7 +94,7 @@
                 </div>
             </div>
 
-            <div class="gh-panel">
+            <div class="gh-panel gh-panel--list">
                 <div class="gh-panel-head"><h2>Pull requests</h2></div>
                 <div class="gh-list">
                     {% for pr in recent_prs %}
@@ -126,7 +126,7 @@
         </div>
         {% endif %}
 
-        <div class="gh-panel">
+        <div class="gh-panel gh-panel--contributors">
             <div class="gh-panel-head"><h2>Contributors</h2></div>
             <div class="gh-list">
                 {% for c in contributors %}
@@ -157,7 +157,7 @@
             </div>
         </div>
 
-        <div class="gh-panel">
+        <div class="gh-panel gh-panel--log">
             <div class="gh-panel-head"><h2>Sync log</h2></div>
             <div class="gh-list">
                 {% for event in sync_events %}
@@ -220,12 +220,13 @@
 .gh-connect-form { display:grid; grid-template-columns:1.3fr 1fr auto; gap:var(--space-3); margin-top:var(--space-4); }
 .gh-layout { display:grid; grid-template-columns:minmax(0,1fr) 360px; gap:var(--space-4); align-items:start; }
 .gh-main, .gh-side, .gh-stack, .gh-list { display:flex; flex-direction:column; gap:var(--space-3); }
+.gh-side { position:sticky; top:var(--space-4); max-height:calc(100vh - 120px); overflow-y:auto; padding-right:2px; }
 .gh-kpis { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:var(--space-3); }
 .gh-kpi, .gh-panel { background:var(--surface); border:1px solid var(--border); border-radius:var(--radius); box-shadow:var(--shadow-sm); }
 .gh-kpi { padding:var(--space-4); }
 .gh-kpi span, .gh-panel-head span, .gh-meta, .gh-row small, .gh-contrib small, .gh-event small { color:var(--text-muted); font-size:var(--fs-xs); }
 .gh-kpi strong { display:block; margin-top:6px; font-size:var(--fs-xl); color:var(--text); }
-.gh-panel { padding:var(--space-4); }
+.gh-panel { padding:var(--space-4); min-height:0; }
 .gh-panel-head { display:flex; justify-content:space-between; gap:var(--space-3); align-items:flex-start; margin-bottom:var(--space-3); }
 .gh-panel-head h2 { margin:0; font-size:var(--fs-lg); color:var(--text); }
 .gh-panel-head a { color:var(--accent); font-size:var(--fs-sm); text-decoration:none; }
@@ -234,6 +235,9 @@
 .gh-meta i { width:14px; height:14px; }
 .gh-error { background:#fee2e2; color:#991b1b; border:1px solid #fecaca; border-radius:var(--radius-sm); padding:10px 12px; margin-bottom:var(--space-3); font-size:var(--fs-sm); }
 .gh-grid { display:grid; grid-template-columns:1fr 1fr; gap:var(--space-4); }
+.gh-panel--list .gh-list { max-height:340px; overflow-y:auto; padding-right:2px; }
+.gh-panel--contributors .gh-list { max-height:420px; overflow-y:auto; padding-right:2px; }
+.gh-panel--log .gh-list { max-height:220px; overflow-y:auto; padding-right:2px; }
 .gh-row { display:grid; grid-template-columns:auto minmax(0,1fr) auto; gap:var(--space-3); align-items:center; color:var(--text); text-decoration:none; padding:10px; border:1px solid var(--border); border-radius:var(--radius-sm); }
 .gh-row strong, .gh-contrib strong { display:block; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; font-size:var(--fs-sm); color:var(--text); }
 .gh-row code { color:var(--text-muted); font-size:var(--fs-xs); }
@@ -248,7 +252,7 @@
 .gh-contrib form { display:flex; gap:6px; align-items:center; }
 .gh-event { display:flex; flex-direction:column; gap:3px; padding:10px; border-left:3px solid var(--border-strong); background:var(--surface-sunken); border-radius:var(--radius-sm); }
 .gh-event span { color:var(--text-secondary); font-size:var(--fs-xs); }
-.gh-graph { overflow:auto; padding:6px 0; }
+.gh-graph { max-height:520px; overflow:auto; padding:6px 0; border:1px solid var(--border); border-radius:var(--radius-sm); background:var(--surface-sunken); }
 .gh-graph-head { display:grid; grid-template-columns:repeat(var(--branch-count), minmax(110px,1fr)); gap:8px; color:var(--text-muted); font-size:var(--fs-xs); margin-bottom:8px; min-width:420px; }
 .gh-graph-row { position:relative; display:grid; grid-template-columns:repeat(var(--branch-count), minmax(110px,1fr)); min-width:420px; min-height:58px; }
 .gh-graph-row:before { content:""; grid-column:calc(var(--lane) + 1); justify-self:center; width:2px; background:var(--border-strong); height:100%; }
@@ -257,7 +261,10 @@
 .gh-graph-card strong, .gh-graph-card small { display:block; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
 .gh-graph-card strong { color:var(--text); font-size:var(--fs-sm); }
 .gh-graph-card small { color:var(--text-muted); font-size:var(--fs-xs); margin-top:2px; }
-@media (max-width: 1050px) { .gh-layout, .gh-grid { grid-template-columns:1fr; } .gh-side { order:2; } }
+.gh-list::-webkit-scrollbar, .gh-graph::-webkit-scrollbar, .gh-side::-webkit-scrollbar { width:8px; height:8px; }
+.gh-list::-webkit-scrollbar-thumb, .gh-graph::-webkit-scrollbar-thumb, .gh-side::-webkit-scrollbar-thumb { background:var(--border-strong); border-radius:999px; }
+.gh-list::-webkit-scrollbar-track, .gh-graph::-webkit-scrollbar-track, .gh-side::-webkit-scrollbar-track { background:transparent; }
+@media (max-width: 1050px) { .gh-layout, .gh-grid { grid-template-columns:1fr; } .gh-side { order:2; position:static; max-height:none; overflow:visible; padding-right:0; } }
 @media (max-width: 720px) { .gh-kpis, .gh-connect-form { grid-template-columns:1fr; } }
 </style>
 {% endblock %}

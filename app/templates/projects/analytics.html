@@ -1,130 +1,150 @@
 {% extends "base.html" %}
-{% block title %}Project Analytics - {{ project.name }} — HiveFlow{% endblock %}
+{% from 'components/ui.html' import button %}
+{% block title %}Project Analytics - {{ project.name }} - HiveFlow{% endblock %}
 
 {% block extra_head %}
 <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
 {% endblock %}
 
 {% block content %}
-<div class="org-back-link-container animate-fade-down">
-    <a href="{{ url_for('projects.dashboard', project_id=project.id) }}" class="back-link">
-        <i data-lucide="arrow-left"></i> Back to {{ project.name }}
-    </a>
-</div>
+<nav class="pa-breadcrumb">
+    <a href="{{ url_for('orgs.list_orgs') }}">Teams</a> <span>/</span>
+    <a href="{{ url_for('orgs.dashboard', slug=org.slug) }}">{{ org.name }}</a> <span>/</span>
+    <a href="{{ url_for('projects.dashboard', project_id=project.id) }}">{{ project.name }}</a> <span>/</span>
+    <strong>Analytics</strong>
+</nav>
 
-<div class="profile-header animate-slide-up" style="margin-bottom: 2rem;">
-    <h2 class="profile-title">
-        <i data-lucide="pie-chart" class="profile-title-icon"></i> Project Analytics
-    </h2>
-    <p class="profile-subtitle">Track individual team member contributions specifically for the <strong>{{ project.name }}</strong> project.</p>
+<div class="ui-page-header">
+    <div>
+        <h1>Project analytics</h1>
+        <p class="ui-page-subtitle">Delivery health and member workload for {{ project.name }}.</p>
+    </div>
+    <div class="ui-page-header-actions">
+        {{ button('Project board', variant='secondary', size='sm', icon='layout', href=url_for('projects.dashboard', project_id=project.id)) }}
+        {{ button('GitHub', variant='secondary', size='sm', icon='github', href=url_for('github.project_github', project_id=project.id)) }}
+    </div>
 </div>
 
 {% set export_url = url_for('projects.analytics_export', project_id=project.id) %}
 {% set show_meetings = false %}
 {% include '_analytics_dashboard.html' %}
 
-<div class="members-premium-list animate-slide-up" style="display: flex; flex-direction: column; gap: 20px;">
-    {% for data in members_data %}
-    <div class="member-premium-row" style="flex-direction: column; align-items: stretch; padding: 24px; cursor: pointer; transition: all 0.2s ease;" onclick="const el = document.getElementById('recent-tasks-{{ loop.index }}'); if(el) { el.style.display = el.style.display === 'none' ? 'block' : 'none'; }">
-        
-        <!-- Top row: User Info & Core Stats -->
-        <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 20px; width: 100%;">
-            <div class="member-row-left" style="gap: 16px;">
-                <div class="member-premium-avatar" style="width: 56px; height: 56px; font-size: 1.5rem;">
-                    {{ data.member.user.name[0].upper() if data.member.user.name else data.member.user.username[0].upper() }}
-                </div>
-                <div>
-                    <div class="member-name-row" style="font-size: 1.1rem;">
-                        {{ data.member.user.name if data.member.user.name else data.member.user.username }}
-                        {% if data.member.user.id == current_user.id %}
-                        <span class="badge-you">You</span>
-                        {% endif %}
+<section class="pa-section">
+    <div class="pa-section-head">
+        <div>
+            <h2>Member workload</h2>
+            <p>Click a member row to review recently completed tasks.</p>
+        </div>
+        <span>{{ members_data|length }} members</span>
+    </div>
+
+    <div class="pa-member-list">
+        {% for data in members_data %}
+        <article class="pa-member" onclick="const el = document.getElementById('recent-tasks-{{ loop.index }}'); if(el) { el.hidden = !el.hidden; }">
+            <div class="pa-member-main">
+                <div class="pa-person">
+                    <div class="pa-avatar">
+                        {{ data.member.user.name[0].upper() if data.member.user.name else data.member.user.username[0].upper() }}
                     </div>
-                    <div class="member-username" style="font-size: 0.95rem;">@{{ data.member.user.username }} • {{ data.member.role }}</div>
+                    <div class="pa-person-text">
+                        <h3>
+                            {{ data.member.user.name if data.member.user.name else data.member.user.username }}
+                            {% if data.member.user.id == current_user.id %}<span>You</span>{% endif %}
+                        </h3>
+                        <p>@{{ data.member.user.username }} · {{ data.member.role }}</p>
+                    </div>
                 </div>
-            </div>
-            
-            <div style="display: flex; gap: 24px; text-align: center;">
-                <div>
-                    <div style="font-size: 1.4rem; font-weight: 700; color: var(--text-main);">{{ data.completed }}</div>
-                    <div style="font-size: 0.8rem; color: var(--text-muted); text-transform: uppercase; letter-spacing: 0.5px;">Completed</div>
-                </div>
-                <div>
-                    <div style="font-size: 1.4rem; font-weight: 700; color: var(--text-main);">{{ data.working }}</div>
-                    <div style="font-size: 0.8rem; color: var(--text-muted); text-transform: uppercase; letter-spacing: 0.5px;">Working</div>
-                </div>
-                <div>
-                    <div style="font-size: 1.4rem; font-weight: 700; color: var(--text-main);">{{ data.pending }}</div>
-                    <div style="font-size: 0.8rem; color: var(--text-muted); text-transform: uppercase; letter-spacing: 0.5px;">Pending</div>
-                </div>
-                <div style="padding-left: 20px; border-left: 1px solid var(--border-color);">
-                    <div style="font-size: 1.4rem; font-weight: 700; color: var(--accent-light);">{{ data.total }}</div>
-                    <div style="font-size: 0.8rem; color: var(--text-muted); text-transform: uppercase; letter-spacing: 0.5px;">Total Assigned</div>
-                </div>
-            </div>
-        </div>
 
-        <!-- Progress Bar -->
-        <div style="width: 100%; margin-bottom: 20px;">
-            <div style="display: flex; justify-content: space-between; margin-bottom: 8px; font-size: 0.85rem;">
-                <span style="color: var(--text-secondary);">Completion Rate</span>
-                <span style="color: var(--accent-light); font-weight: 600;">{{ data.completion_rate }}%</span>
-            </div>
-            <div class="project-progress-bar" style="height: 8px;">
-                <div class="project-progress-fill" style="width: {{ data.completion_rate }}%; background: linear-gradient(90deg, var(--accent-dark), var(--accent-light));"></div>
-            </div>
-        </div>
-
-        <!-- Recent Tasks List -->
-        {% if data.recent_tasks %}
-        <div id="recent-tasks-{{ loop.index }}" style="display: none; width: 100%;">
-            <div style="background: var(--bg-hover); border-radius: 12px; padding: 16px;">
-                <div style="font-size: 0.85rem; color: var(--text-muted); margin-bottom: 12px; text-transform: uppercase; letter-spacing: 0.5px; display: flex; align-items: center; gap: 6px;">
-                    <i data-lucide="check-circle" style="width: 14px; height: 14px;"></i> Recently Completed Tasks
+                <div class="pa-metrics">
+                    <div><strong>{{ data.completed }}</strong><span>Completed</span></div>
+                    <div><strong>{{ data.working }}</strong><span>Working</span></div>
+                    <div><strong>{{ data.pending }}</strong><span>Pending</span></div>
+                    <div><strong>{{ data.total }}</strong><span>Assigned</span></div>
                 </div>
-                <div style="display: flex; flex-direction: column; gap: 8px;">
+            </div>
+
+            <div class="pa-progress">
+                <div>
+                    <span>Completion rate</span>
+                    <strong>{{ data.completion_rate }}%</strong>
+                </div>
+                <div class="pa-progress-track">
+                    <span style="width: {{ data.completion_rate }}%;"></span>
+                </div>
+            </div>
+
+            {% if data.recent_tasks %}
+            <div id="recent-tasks-{{ loop.index }}" class="pa-recent" hidden>
+                <div class="pa-recent-head"><i data-lucide="check-circle"></i> Recently completed</div>
+                <div class="pa-task-list">
                     {% for task in data.recent_tasks %}
-                    <div style="display: flex; justify-content: space-between; align-items: center; background: var(--bg-card); padding: 10px 14px; border-radius: 8px; border: 1px solid var(--border-color);">
-                        <div style="font-size: 0.95rem; color: var(--text-main); font-weight: 500;">
-                            {{ task.title }}
-                        </div>
-                        <div style="font-size: 0.8rem; color: var(--text-muted);">
+                    <div class="pa-task">
+                        <span>{{ task.title }}</span>
+                        <time>
                             {% if task.deadline %}
-                                Due: {{ task.deadline.strftime('%b %d, %Y') }}
+                            Due {{ task.deadline.strftime('%b %d, %Y') }}
                             {% else %}
-                                No deadline
+                            No deadline
                             {% endif %}
-                        </div>
+                        </time>
                     </div>
                     {% endfor %}
                 </div>
             </div>
-        </div>
-        {% endif %}
-        
-    </div>
-    {% else %}
-    <div class="empty-projects-state">
-        <div class="empty-projects-icon-box">
+            {% endif %}
+        </article>
+        {% else %}
+        <div class="pa-empty">
             <i data-lucide="users"></i>
+            <h3>No members to track</h3>
+            <p>When members join and are assigned tasks in this project, their activity will appear here.</p>
         </div>
-        <h4 class="empty-projects-title">No members to track</h4>
-        <p class="empty-projects-desc">When members join and are assigned tasks in this project, their activity will appear here.</p>
+        {% endfor %}
     </div>
-    {% endfor %}
-</div>
+</section>
 
 <style>
-@media (max-width: 768px) {
-    .member-premium-row > div:first-child {
-        flex-direction: column;
-        align-items: flex-start !important;
-        gap: 20px;
-    }
-    .member-premium-row > div:first-child > div:last-child {
-        width: 100%;
-        justify-content: space-between;
-    }
-}
+.pa-breadcrumb { font-size:var(--fs-sm); color:var(--text-muted); margin-bottom:var(--space-4); }
+.pa-breadcrumb a { color:var(--text-muted); text-decoration:none; }
+.pa-breadcrumb a:hover { color:var(--text); }
+.pa-breadcrumb strong { color:var(--text); }
+.pa-breadcrumb span { margin:0 6px; opacity:0.5; }
+.pa-section { margin-top:var(--space-6); }
+.pa-section-head { display:flex; align-items:flex-end; justify-content:space-between; gap:var(--space-4); margin-bottom:var(--space-4); }
+.pa-section-head h2 { margin:0; font-size:var(--fs-xl); color:var(--text); font-weight:var(--fw-bold); }
+.pa-section-head p { margin:5px 0 0; color:var(--text-muted); font-size:var(--fs-sm); }
+.pa-section-head > span { color:var(--text-muted); font-size:var(--fs-sm); font-weight:var(--fw-semibold); }
+.pa-member-list { display:flex; flex-direction:column; gap:var(--space-3); }
+.pa-member { background:var(--surface); border:1px solid var(--border); border-radius:var(--radius); padding:var(--space-4); box-shadow:var(--shadow-sm); cursor:pointer; transition:transform .18s var(--ease-out), box-shadow var(--transition), border-color var(--transition); }
+.pa-member:hover { transform:translateY(-2px); box-shadow:var(--shadow); border-color:var(--border-strong); }
+.pa-member-main { display:flex; align-items:center; justify-content:space-between; gap:var(--space-4); }
+.pa-person { display:flex; align-items:center; gap:var(--space-3); min-width:0; }
+.pa-avatar { width:48px; height:48px; flex:0 0 48px; border-radius:50%; display:flex; align-items:center; justify-content:center; background:var(--accent); color:var(--on-accent); font-weight:var(--fw-bold); font-size:var(--fs-lg); }
+.pa-person-text { min-width:0; }
+.pa-person-text h3 { margin:0; display:flex; align-items:center; gap:8px; color:var(--text); font-size:var(--fs-base); font-weight:var(--fw-semibold); }
+.pa-person-text h3 span { padding:3px 7px; border-radius:999px; background:var(--accent-soft); color:var(--accent); font-size:var(--fs-xs); }
+.pa-person-text p { margin:3px 0 0; color:var(--text-muted); font-size:var(--fs-sm); overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.pa-metrics { display:grid; grid-template-columns:repeat(4, minmax(76px, 1fr)); gap:var(--space-2); min-width:min(470px, 50%); }
+.pa-metrics div { border:1px solid var(--border); border-radius:var(--radius-sm); padding:10px 12px; background:var(--surface-sunken); }
+.pa-metrics strong { display:block; color:var(--text); font-size:var(--fs-xl); line-height:1; }
+.pa-metrics span { display:block; margin-top:5px; color:var(--text-muted); font-size:var(--fs-xs); font-weight:var(--fw-semibold); text-transform:uppercase; letter-spacing:0.04em; }
+.pa-progress { margin-top:var(--space-4); }
+.pa-progress > div:first-child { display:flex; justify-content:space-between; gap:var(--space-3); margin-bottom:8px; color:var(--text-muted); font-size:var(--fs-sm); }
+.pa-progress strong { color:var(--accent); }
+.pa-progress-track { height:8px; border-radius:999px; background:var(--surface-hover); overflow:hidden; }
+.pa-progress-track span { display:block; height:100%; border-radius:999px; background:var(--accent); }
+.pa-recent { margin-top:var(--space-4); border-top:1px solid var(--border); padding-top:var(--space-4); }
+.pa-recent-head { display:flex; align-items:center; gap:7px; color:var(--text-muted); font-size:var(--fs-xs); font-weight:var(--fw-semibold); text-transform:uppercase; letter-spacing:0.04em; margin-bottom:var(--space-3); }
+.pa-recent-head i { width:14px; height:14px; }
+.pa-task-list { display:flex; flex-direction:column; gap:8px; }
+.pa-task { display:flex; align-items:center; justify-content:space-between; gap:var(--space-3); background:var(--surface-sunken); border:1px solid var(--border); border-radius:var(--radius-sm); padding:10px 12px; }
+.pa-task span { color:var(--text); font-size:var(--fs-sm); font-weight:var(--fw-medium); min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.pa-task time { color:var(--text-muted); font-size:var(--fs-xs); flex:0 0 auto; }
+.pa-empty { background:var(--surface); border:1px solid var(--border); border-radius:var(--radius); text-align:center; padding:var(--space-8); color:var(--text-muted); }
+.pa-empty i { width:32px; height:32px; color:var(--accent); margin-bottom:var(--space-3); }
+.pa-empty h3 { margin:0 0 6px; color:var(--text); font-size:var(--fs-lg); }
+.pa-empty p { margin:0; }
+@media (max-width: 980px) { .pa-member-main { align-items:flex-start; flex-direction:column; } .pa-metrics { min-width:0; width:100%; } }
+@media (max-width: 640px) { .pa-section-head { align-items:flex-start; flex-direction:column; } .pa-metrics { grid-template-columns:repeat(2, minmax(0, 1fr)); } .pa-task { align-items:flex-start; flex-direction:column; } }
 </style>
 {% endblock %}
