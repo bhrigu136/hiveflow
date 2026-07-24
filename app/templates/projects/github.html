@@ -220,13 +220,13 @@
 .gh-connect-form { display:grid; grid-template-columns:1.3fr 1fr auto; gap:var(--space-3); margin-top:var(--space-4); }
 .gh-layout { display:grid; grid-template-columns:minmax(0,1fr) 360px; gap:var(--space-4); align-items:start; }
 .gh-main, .gh-side, .gh-stack, .gh-list { display:flex; flex-direction:column; gap:var(--space-3); }
-.gh-side { position:sticky; top:var(--space-4); max-height:calc(100vh - 120px); overflow-y:auto; padding-right:2px; }
+.gh-side { position:sticky; top:var(--space-4); align-self:start; max-height:calc(100vh - 120px); overflow:visible; }
 .gh-kpis { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:var(--space-3); }
 .gh-kpi, .gh-panel { background:var(--surface); border:1px solid var(--border); border-radius:var(--radius); box-shadow:var(--shadow-sm); }
 .gh-kpi { padding:var(--space-4); }
 .gh-kpi span, .gh-panel-head span, .gh-meta, .gh-row small, .gh-contrib small, .gh-event small { color:var(--text-muted); font-size:var(--fs-xs); }
 .gh-kpi strong { display:block; margin-top:6px; font-size:var(--fs-xl); color:var(--text); }
-.gh-panel { padding:var(--space-4); min-height:0; }
+.gh-panel { padding:var(--space-4); min-height:0; overflow:hidden; }
 .gh-panel-head { display:flex; justify-content:space-between; gap:var(--space-3); align-items:flex-start; margin-bottom:var(--space-3); }
 .gh-panel-head h2 { margin:0; font-size:var(--fs-lg); color:var(--text); }
 .gh-panel-head a { color:var(--accent); font-size:var(--fs-sm); text-decoration:none; }
@@ -236,8 +236,8 @@
 .gh-error { background:#fee2e2; color:#991b1b; border:1px solid #fecaca; border-radius:var(--radius-sm); padding:10px 12px; margin-bottom:var(--space-3); font-size:var(--fs-sm); }
 .gh-grid { display:grid; grid-template-columns:1fr 1fr; gap:var(--space-4); }
 .gh-panel--list .gh-list { max-height:340px; overflow-y:auto; padding-right:2px; }
-.gh-panel--contributors .gh-list { max-height:420px; overflow-y:auto; padding-right:2px; }
-.gh-panel--log .gh-list { max-height:220px; overflow-y:auto; padding-right:2px; }
+.gh-panel--contributors .gh-list { max-height:300px; overflow-y:auto; padding-right:2px; }
+.gh-panel--log .gh-list { max-height:170px; overflow-y:auto; padding-right:2px; }
 .gh-row { display:grid; grid-template-columns:auto minmax(0,1fr) auto; gap:var(--space-3); align-items:center; color:var(--text); text-decoration:none; padding:10px; border:1px solid var(--border); border-radius:var(--radius-sm); }
 .gh-row strong, .gh-contrib strong { display:block; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; font-size:var(--fs-sm); color:var(--text); }
 .gh-row code { color:var(--text-muted); font-size:var(--fs-xs); }
@@ -261,10 +261,11 @@
 .gh-graph-card strong, .gh-graph-card small { display:block; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
 .gh-graph-card strong { color:var(--text); font-size:var(--fs-sm); }
 .gh-graph-card small { color:var(--text-muted); font-size:var(--fs-xs); margin-top:2px; }
-.gh-list::-webkit-scrollbar, .gh-graph::-webkit-scrollbar, .gh-side::-webkit-scrollbar { width:8px; height:8px; }
-.gh-list::-webkit-scrollbar-thumb, .gh-graph::-webkit-scrollbar-thumb, .gh-side::-webkit-scrollbar-thumb { background:var(--border-strong); border-radius:999px; }
-.gh-list::-webkit-scrollbar-track, .gh-graph::-webkit-scrollbar-track, .gh-side::-webkit-scrollbar-track { background:transparent; }
+.gh-list::-webkit-scrollbar, .gh-graph::-webkit-scrollbar { width:8px; height:8px; }
+.gh-list::-webkit-scrollbar-thumb, .gh-graph::-webkit-scrollbar-thumb { background:var(--border-strong); border-radius:999px; }
+.gh-list::-webkit-scrollbar-track, .gh-graph::-webkit-scrollbar-track { background:transparent; }
 @media (max-width: 1050px) { .gh-layout, .gh-grid { grid-template-columns:1fr; } .gh-side { order:2; position:static; max-height:none; overflow:visible; padding-right:0; } }
+@media (max-height: 820px) { .gh-side { position:static; max-height:none; } }
 @media (max-width: 720px) { .gh-kpis, .gh-connect-form { grid-template-columns:1fr; } }
 </style>
 {% endblock %}
