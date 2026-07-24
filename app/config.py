@@ -45,6 +45,7 @@ class BaseConfig:
 
     # ── Feature switches ─────────────────────────────────────────────────
     RATELIMIT_ENABLED = True
+    GITHUB_AUTO_SYNC_ON_CONNECT = True
 
     def __init__(self):
         self.SECRET_KEY = os.environ.get('SECRET_KEY')
@@ -55,6 +56,10 @@ class BaseConfig:
         self.SENTRY_DSN = os.environ.get('SENTRY_DSN')
         self.PUSHER_KEY = os.environ.get('PUSHER_KEY', '')
         self.PUSHER_CLUSTER = os.environ.get('PUSHER_CLUSTER', 'ap2')
+        self.GITHUB_WEBHOOK_SECRET = os.environ.get('GITHUB_WEBHOOK_SECRET', '')
+        self.GITHUB_APP_INSTALLATION_TOKEN = os.environ.get(
+            'GITHUB_APP_INSTALLATION_TOKEN', ''
+        )
 
     @property
     def engine_options(self):
@@ -100,6 +105,7 @@ class TestConfig(BaseConfig):
     ENV_NAME = 'testing'
     WTF_CSRF_ENABLED = False
     RATELIMIT_ENABLED = False
+    GITHUB_AUTO_SYNC_ON_CONNECT = False
 
     def __init__(self):
         super().__init__()

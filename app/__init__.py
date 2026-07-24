@@ -127,10 +127,11 @@ def register_blueprints(app):
     from app.routes.calendar import calendar_bp
     from app.routes.meeting_intel import meeting_intel_bp
     from app.routes.docs import docs_bp
+    from app.routes.github import github_bp
 
     for bp in (auth_bp, tasks_bp, google_bp, orgs_bp, projects_bp,
                discussions_bp, notifications_bp, files_bp, meetings_bp,
-               tracker_bp, calendar_bp, meeting_intel_bp, docs_bp):
+               tracker_bp, calendar_bp, meeting_intel_bp, docs_bp, github_bp):
         app.register_blueprint(bp)
 
     # Serve robots.txt from the static folder at the root path
