@@ -26,7 +26,11 @@ def _query_personal_tasks(user_id, status_filter, priority_filter, search, selec
     """
     query = Task.query.filter_by(user_id=user_id).filter(Task.project_id.is_(None))
 
-    if status_filter != 'all':
+    if status_filter == 'all':
+        # The main workspace is intentionally focused on open work. Completed
+        # tasks remain available in the archive rather than crowding this view.
+        query = query.filter(Task.status != 'Completed')
+    else:
         query = query.filter_by(status=status_filter)
 
     if priority_filter != 'all':
@@ -88,8 +92,13 @@ def view_tasks():
     tasks = _query_personal_tasks(
         current_user.id, status_filter, priority_filter, search, selected_date, today)
 
-    # Stats for the dashboard summary — based on the currently visible task set
-    stats = _task_stats(tasks)
+    # Stats for the workspace summary — include completed tasks in scope so progress is accurate
+    if status_filter == 'all':
+        completed_tasks = _query_personal_tasks(
+            current_user.id, 'Completed', priority_filter, search, selected_date, today)
+        stats = _task_stats(tasks + completed_tasks)
+    else:
+        stats = _task_stats(tasks)
 
     # Build prev/next dates and a friendly label for the day-navigation bar
     prev_date = (selected_date - timedelta(days=1)).isoformat() if selected_date else None
@@ -146,6 +155,7 @@ def add_task():
     title = request.form.get('title', '').strip()
     description = request.form.get('description', '').strip()
     priority = request.form.get('priority', 'Medium')
+    category = request.form.get('category', '').strip()
     deadline_str = request.form.get('deadline', '').strip()
     time_str = request.form.get('time_slot', '').strip()
 
@@ -200,6 +210,7 @@ def add_task():
         title=title,
         description=description if description else None,
         priority=priority,
+        category=category[:50] or None,
         deadline=deadline,
         time_slot=time_slot,
         user_id=current_user.id
@@ -431,6 +442,7 @@ def edit_task(task_id):
     title = request.form.get('title', '').strip()
     description = request.form.get('description', '').strip()
     priority = request.form.get('priority', 'Medium')
+    category = request.form.get('category', '').strip()
     deadline_str = request.form.get('deadline', '').strip()
     time_str = request.form.get('time_slot', '').strip()
     status = request.form.get('status', '').strip()
@@ -506,6 +518,7 @@ def edit_task(task_id):
     task.title = title
     task.description = description if description else None
     task.priority = priority
+    task.category = category[:50] or None
     task.deadline = deadline
     task.time_slot = time_slot
 
@@ -576,6 +589,57 @@ def toggle_status(task_id):
     db.session.commit()
     next_url = request.form.get('next')
     return redirect(next_url or url_for('tasks.view_tasks'))
+
+
+@tasks_bp.route('/complete/<int:task_id>', methods=['POST'])
+@login_required
+def mark_complete(task_id):
+    task = _authorize_task(task_id, 'status')
+    _set_status(task, 'Completed')
+    db.session.commit()
+    return redirect(request.form.get('next') or url_for('tasks.view_tasks'))
+
+
+@tasks_bp.route('/complete-all', methods=['POST'])
+@login_required
+def complete_all():
+    """Complete all open personal tasks without touching project work."""
+    tasks = Task.query.filter_by(user_id=current_user.id).filter(
+        Task.project_id.is_(None), Task.status != 'Completed'
+    ).all()
+    for task in tasks:
+        _set_status(task, 'Completed')
+    db.session.commit()
+    flash(f'Marked {len(tasks)} task(s) complete.', 'success')
+    return redirect(url_for('tasks.view_tasks'))
+
+
+@tasks_bp.route('/clear-completed', methods=['POST'])
+@login_required
+def clear_completed():
+    """Remove only completed personal tasks; project tasks are never deleted."""
+    removed = Task.query.filter_by(user_id=current_user.id, status='Completed').filter(
+        Task.project_id.is_(None)
+    ).delete(synchronize_session=False)
+    db.session.commit()
+    flash(f'Cleared {removed} completed task(s).', 'info')
+    return redirect(url_for('tasks.archive'))
+
+
+@tasks_bp.route('/archive')
+@login_required
+def archive():
+    """Completed personal tasks, grouped by their completion day."""
+    completed_tasks = Task.query.filter_by(
+        user_id=current_user.id, status='Completed'
+    ).filter(Task.project_id.is_(None)).order_by(
+        Task.completed_at.desc(), Task.created_at.desc()
+    ).all()
+    groups = {}
+    for task in completed_tasks:
+        completed_on = (task.completed_at or task.created_at).date()
+        groups.setdefault(completed_on, []).append(task)
+    return render_template('archive.html', archive_groups=groups)
 
 
 # DELETE TASK

@@ -105,6 +105,11 @@
                 <i data-lucide="calendar-days"></i>
                 <span>Calendar</span>
             </a>
+            <a href="{{ url_for('tasks.archive') }}"
+               class="sidebar-link {% if request.endpoint == 'tasks.archive' %}active{% endif %}">
+                <i data-lucide="archive"></i>
+                <span>Archive</span>
+            </a>
             <a href="{{ url_for('meeting_intel.notes_index') }}"
                class="sidebar-link {% if request.endpoint and request.endpoint.startswith('meeting_intel.') %}active{% endif %}">
                 <i data-lucide="file-text"></i>
