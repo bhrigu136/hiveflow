@@ -88,92 +88,116 @@
     <div class="sidebar-overlay" onclick="document.body.classList.remove('sidebar-open')"></div>
 
     <!-- ================= SIDEBAR ================= -->
+    <!-- ================= SIDEBAR ================= -->
     <aside class="sidebar">
-        <a href="{{ url_for('tasks.view_tasks') }}" class="sidebar-brand">
+        <a href="{{ url_for('tasks.home') }}" class="sidebar-brand">
             <img src="{{ url_for('static', filename='img/hiveflow-mark.svg') }}" alt="" class="brand-mark" aria-hidden="true">
             <span class="brand-name">HiveFlow</span>
         </a>
 
         <nav class="sidebar-nav">
-            <a href="{{ url_for('tasks.view_tasks') }}"
-               class="sidebar-link {% if request.endpoint == 'tasks.view_tasks' %}active{% endif %}">
-                <i data-lucide="check-square"></i>
-                <span>My Tasks</span>
-            </a>
-            <a href="{{ url_for('calendar.my_calendar') }}"
-               class="sidebar-link {% if request.endpoint and (request.endpoint.startswith('calendar.') or request.endpoint == 'meetings.meeting_room') %}active{% endif %}">
-                <i data-lucide="calendar-days"></i>
-                <span>Calendar</span>
-            </a>
-            <a href="{{ url_for('tasks.archive') }}"
-               class="sidebar-link {% if request.endpoint == 'tasks.archive' %}active{% endif %}">
-                <i data-lucide="archive"></i>
-                <span>Archive</span>
-            </a>
-            <a href="{{ url_for('meeting_intel.notes_index') }}"
-               class="sidebar-link {% if request.endpoint and request.endpoint.startswith('meeting_intel.') %}active{% endif %}">
-                <i data-lucide="file-text"></i>
-                <span>Meeting Notes</span>
-            </a>
-            <a href="{{ url_for('docs.hub') }}"
-               class="sidebar-link {% if request.endpoint and request.endpoint.startswith('docs.') %}active{% endif %}">
-                <i data-lucide="book-open"></i>
-                <span>Docs</span>
-            </a>
-            <a href="{{ url_for('tracker.plans_list') }}"
-               class="sidebar-link {% if request.endpoint and request.endpoint.startswith('tracker.') %}active{% endif %}">
-                <i data-lucide="bar-chart-2"></i>
-                <span>Growth Plans</span>
-            </a>
-            <a href="{{ url_for('orgs.list_orgs') }}"
-               class="sidebar-link {% if request.endpoint and request.endpoint.startswith(('orgs.', 'projects.', 'discussions.')) %}active{% endif %}">
-                <i data-lucide="users"></i>
-                <span>Teams</span>
-            </a>
+            <!-- SECTION: LEARNING / CORE -->
+            <div class="sidebar-section">
+                <div class="sidebar-section-title">LEARNING</div>
+                <a href="{{ url_for('tasks.home') }}"
+                   class="sidebar-link {% if request.endpoint == 'tasks.home' %}active{% endif %}">
+                    <i data-lucide="home"></i>
+                    <span>Home</span>
+                </a>
+                <a href="{{ url_for('tracker.active_planner') }}"
+                   class="sidebar-link {% if request.endpoint and request.endpoint.startswith('tracker.') %}active{% endif %}">
+                    <i data-lucide="calendar"></i>
+                    <span>Study Planner</span>
+                    <span class="sidebar-pill-dot" title="Active planner"></span>
+                </a>
+                <a href="{{ url_for('tasks.view_tasks') }}"
+                   class="sidebar-link {% if request.endpoint == 'tasks.view_tasks' %}active{% endif %}">
+                    <i data-lucide="check-square"></i>
+                    <span>My Tasks</span>
+                </a>
+                <a href="{{ url_for('calendar.my_calendar') }}"
+                   class="sidebar-link {% if request.endpoint and (request.endpoint.startswith('calendar.') or request.endpoint == 'meetings.meeting_room') %}active{% endif %}">
+                    <i data-lucide="calendar-days"></i>
+                    <span>Calendar</span>
+                </a>
+                <a href="{{ url_for('docs.hub') }}"
+                   class="sidebar-link {% if request.endpoint and request.endpoint.startswith('docs.') %}active{% endif %}">
+                    <i data-lucide="book-open"></i>
+                    <span>Notes & Docs</span>
+                </a>
+                <a href="{{ url_for('tasks.archive') }}"
+                   class="sidebar-link {% if request.endpoint == 'tasks.archive' %}active{% endif %}">
+                    <i data-lucide="archive"></i>
+                    <span>Archive</span>
+                </a>
+            </div>
+
+            <!-- SECTION: ENGAGE / COLLABORATE -->
+            <div class="sidebar-section">
+                <div class="sidebar-section-title">ENGAGE</div>
+                <a href="{{ url_for('orgs.list_orgs') }}"
+                   class="sidebar-link {% if request.endpoint and request.endpoint.startswith(('orgs.', 'projects.')) %}active{% endif %}">
+                    <i data-lucide="users"></i>
+                    <span>Teams & Orgs</span>
+                </a>
+                <a href="{{ url_for('meeting_intel.notes_index') }}"
+                   class="sidebar-link {% if request.endpoint and request.endpoint.startswith('meeting_intel.') %}active{% endif %}">
+                    <i data-lucide="file-text"></i>
+                    <span>Meeting AI Notes</span>
+                </a>
+            </div>
 
             <!-- Notification Bell -->
             {% set unread_count = current_user.notifications.filter_by(is_read=False).count() %}
-            <div class="notif-wrapper sidebar-link" style="cursor:pointer;"
-                 x-data="{ notifOpen: false }" @click="notifOpen = !notifOpen" @click.outside="notifOpen = false">
-                <i data-lucide="bell"></i>
-                <span>Notifications</span>
-                {% if unread_count > 0 %}
-                <span class="sidebar-badge">{{ unread_count if unread_count < 10 else '9+' }}</span>
-                {% endif %}
+            <div class="sidebar-section" style="margin-top:auto;">
+                <div class="notif-wrapper sidebar-link" style="cursor:pointer;"
+                     x-data="{ notifOpen: false }" @click="notifOpen = !notifOpen" @click.outside="notifOpen = false">
+                    <i data-lucide="bell"></i>
+                    <span>Notifications</span>
+                    {% if unread_count > 0 %}
+                    <span class="sidebar-badge">{{ unread_count if unread_count < 10 else '9+' }}</span>
+                    {% endif %}
 
-                <!-- Notification Dropdown -->
-                <div id="notificationsDropdown" class="notif-dropdown" :class="{ 'open': notifOpen }" @click.stop>
-                    <div class="notif-dropdown-header">
-                        <h4>
-                            <i data-lucide="bell" style="width:14px;height:14px;"></i>
-                            Notifications
-                        </h4>
-                        {% if unread_count > 0 %}
-                        <form action="{{ url_for('notifications.mark_all_read') }}" method="POST" style="margin:0;">
-                            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-                            <button type="submit" class="notif-mark-all">Mark all read</button>
-                        </form>
-                        {% endif %}
-                    </div>
-
-                    <div class="notif-list">
-                        {% set recent_notifs = current_user.get_recent_notifications(10) %}
-                        {% for notif in recent_notifs %}
-                        <form action="{{ url_for('notifications.mark_read', notification_id=notif.id) }}" method="POST" style="margin:0;">
-                            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-                            <button type="submit" class="notif-item {{ 'unread' if not notif.is_read else '' }}">
-                                <div class="notif-message">{{ notif.message }}</div>
-                                <div class="notif-time">{{ notif.created_at.strftime('%b %d, %I:%M %p') }}</div>
-                            </button>
-                        </form>
-                        {% else %}
-                        <div class="notif-empty">
-                            <i data-lucide="bell-off" style="width:24px;height:24px;"></i>
-                            No notifications yet.
+                    <!-- Notification Dropdown -->
+                    <div id="notificationsDropdown" class="notif-dropdown" :class="{ 'open': notifOpen }" @click.stop>
+                        <div class="notif-dropdown-header">
+                            <h4>
+                                <i data-lucide="bell" style="width:14px;height:14px;"></i>
+                                Notifications
+                            </h4>
+                            {% if unread_count > 0 %}
+                            <form action="{{ url_for('notifications.mark_all_read') }}" method="POST" style="margin:0;">
+                                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                                <button type="submit" class="notif-mark-all">Mark all read</button>
+                            </form>
+                            {% endif %}
                         </div>
-                        {% endfor %}
+
+                        <div class="notif-list">
+                            {% set recent_notifs = current_user.get_recent_notifications(10) %}
+                            {% for notif in recent_notifs %}
+                            <form action="{{ url_for('notifications.mark_read', notification_id=notif.id) }}" method="POST" style="margin:0;">
+                                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                                <button type="submit" class="notif-item {{ 'unread' if not notif.is_read else '' }}">
+                                    <div class="notif-message">{{ notif.message }}</div>
+                                    <div class="notif-time">{{ notif.created_at.strftime('%b %d, %I:%M %p') }}</div>
+                                </button>
+                            </form>
+                            {% else %}
+                            <div class="notif-empty">
+                                <i data-lucide="bell-off" style="width:24px;height:24px;"></i>
+                                No notifications yet.
+                            </div>
+                            {% endfor %}
+                        </div>
                     </div>
                 </div>
+
+                <!-- Theme Toggle Shortcut -->
+                <button type="button" class="sidebar-link theme-toggle-btn" onclick="toggleAppTheme()" title="Toggle Light/Dark Theme">
+                    <i data-lucide="moon" class="dark-icon"></i>
+                    <span>Toggle Theme</span>
+                </button>
             </div>
         </nav>
 
@@ -192,8 +216,8 @@
                     </span>
                 {% endif %}
                 <div class="sidebar-profile-info">
-                    <div class="sidebar-profile-name">{{ (current_user.name or current_user.username or 'Profile').split(' ')[0] }}</div>
-                    <div class="sidebar-profile-mail">{{ current_user.email or 'View profile' }}</div>
+                    <div class="sidebar-profile-name">{{ current_user.name or current_user.username }}</div>
+                    <div class="sidebar-profile-mail">{{ current_user.email or 'Workspace Member' }}</div>
                 </div>
             </a>
             <a href="{{ url_for('auth.logout') }}" class="sidebar-logout" title="Sign out">

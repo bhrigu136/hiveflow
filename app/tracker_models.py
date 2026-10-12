@@ -111,14 +111,52 @@ class DailyLog(db.Model):
         self._metrics = json.dumps(value)
 
     @property
+    def reflection(self):
+        """Structured daily reflection: learned, difficult, improve."""
+        if not self.notes:
+            return {'learned': '', 'difficult': '', 'improve': ''}
+        try:
+            data = json.loads(self.notes)
+            if isinstance(data, dict) and ('learned' in data or 'difficult' in data or 'improve' in data):
+                return {
+                    'learned': data.get('learned', ''),
+                    'difficult': data.get('difficult', ''),
+                    'improve': data.get('improve', '')
+                }
+        except Exception:
+            pass
+        return {'learned': self.notes, 'difficult': '', 'improve': ''}
+
+    @reflection.setter
+    def reflection(self, value):
+        if isinstance(value, dict):
+            self.notes = json.dumps(value)
+        else:
+            self.notes = str(value)
+
+    @property
+    def study_tasks(self):
+        """List of planner tasks for this day: [{'id': ..., 'title': ..., 'category': ..., 'completed': bool}]."""
+        m = self.metrics
+        return m.get('planner_tasks', [])
+
+    @study_tasks.setter
+    def study_tasks(self, tasks_list):
+        m = self.metrics
+        m['planner_tasks'] = tasks_list
+        self.metrics = m
+
+    @property
     def completion_pct(self):
-        """Auto-calculate daily completion % from checkboxes."""
+        """Auto-calculate daily completion % from checkboxes and planner tasks."""
         cb = self.checkboxes
-        if not cb:
+        tasks = self.study_tasks
+        total = len(cb) + len(tasks)
+        if not total:
             return 0
-        total = len(cb)
-        done = sum(1 for v in cb.values() if v)
-        return int((done / total) * 100) if total else 0
+        done_cb = sum(1 for v in cb.values() if v)
+        done_tasks = sum(1 for t in tasks if t.get('completed'))
+        return int(((done_cb + done_tasks) / total) * 100)
 
     def __repr__(self):
         return f"<DailyLog Day {self.day_number}>"

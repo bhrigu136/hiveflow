@@ -6,6 +6,8 @@ topic trackers, job applications, interviews, weekly planner, skill matrix, goal
 """
 
 import re
+import uuid
+import calendar as py_calendar
 from flask import Blueprint, render_template, request, redirect, url_for, flash, jsonify, abort
 from flask_login import login_required, current_user
 from datetime import datetime, date, timedelta
@@ -344,6 +346,430 @@ def create_plan():
         return redirect(url_for('tracker.dashboard', plan_id=plan.id))
 
     return render_template('tracker/create_plan.html')
+
+
+# ═══════════════════════════════════════════════════════════════════════════════
+# STUDY PLANNER (ZENALPHA INSPIRED)
+# ═══════════════════════════════════════════════════════════════════════════════
+
+@tracker_bp.route('/planner')
+@login_required
+def active_planner():
+    """Shortcut route for the sidebar: jumps to user's active plan's planner."""
+    active_plan = GrowthPlan.query.filter_by(user_id=current_user.id, is_active=True).order_by(GrowthPlan.created_at.desc()).first()
+    if not active_plan:
+        active_plan = GrowthPlan.query.filter_by(user_id=current_user.id).order_by(GrowthPlan.created_at.desc()).first()
+    if active_plan:
+        return redirect(url_for('tracker.planner', plan_id=active_plan.id))
+    flash('Create a growth or study plan to get started with your planner.', 'info')
+    return redirect(url_for('tracker.create_plan'))
+
+
+@tracker_bp.route('/<int:plan_id>/planner')
+@login_required
+def planner(plan_id):
+    """ZenAlpha-inspired Study Planner: Month calendar, daily checklist & reflections."""
+    plan = _get_plan_or_404(plan_id)
+    today = date.today()
+
+    date_str = request.args.get('date', '').strip()
+    selected_date = today
+    if date_str:
+        try:
+            selected_date = datetime.strptime(date_str, '%Y-%m-%d').date()
+        except ValueError:
+            selected_date = today
+
+    # Month calendar calculation
+    year = selected_date.year
+    month = selected_date.month
+    month_name = selected_date.strftime('%B %Y')
+
+    # Prev / Next month dates
+    if month == 1:
+        prev_month_date = date(year - 1, 12, 1)
+    else:
+        prev_month_date = date(year, month - 1, 1)
+
+    if month == 12:
+        next_month_date = date(year + 1, 1, 1)
+    else:
+        next_month_date = date(year, month + 1, 1)
+
+    # Day number in plan
+    selected_day_num = (selected_date - plan.start_date).days + 1
+
+    # Load existing logs for this plan
+    all_logs = DailyLog.query.filter_by(plan_id=plan.id).all()
+    logs_by_date = {l.date: l for l in all_logs if l.date}
+    logs_by_day = {l.day_number: l for l in all_logs}
+
+    # Build calendar weeks (Monday is first weekday)
+    cal = py_calendar.Calendar(firstweekday=0)
+    month_calendar = []
+    for week in cal.monthdatescalendar(year, month):
+        week_days = []
+        for d in week:
+            log = logs_by_date.get(d)
+            if not log:
+                d_num = (d - plan.start_date).days + 1
+                log = logs_by_day.get(d_num)
+
+            # Determine status dot
+            status = 'none'
+            pct = log.completion_pct if log else 0
+            has_activity = (log is not None and (any(log.checkboxes.values()) or len(log.study_tasks) > 0))
+
+            if d < today:
+                if pct == 100 or (has_activity and pct >= 90):
+                    status = 'all_done'
+                elif pct > 0 or has_activity:
+                    status = 'partly'
+                elif plan.start_date <= d <= (plan.start_date + timedelta(days=plan.duration_days)):
+                    status = 'missed'
+            elif d == today:
+                if pct == 100:
+                    status = 'all_done'
+                elif pct > 0:
+                    status = 'partly'
+                else:
+                    status = 'planned'
+            else: # Future
+                if pct == 100:
+                    status = 'all_done'
+                elif pct > 0:
+                    status = 'partly'
+                elif plan.start_date <= d <= (plan.start_date + timedelta(days=plan.duration_days)):
+                    status = 'planned'
+
+            week_days.append({
+                'date': d,
+                'day': d.day,
+                'in_month': (d.month == month),
+                'is_today': (d == today),
+                'is_selected': (d == selected_date),
+                'status': status,
+                'log': log,
+            })
+        month_calendar.append(week_days)
+
+    # Week info (Monday to Sunday of the selected day's week)
+    week_start = selected_date - timedelta(days=selected_date.weekday())
+    week_end = week_start + timedelta(days=6)
+    week_label = f"{week_start.strftime('%d %b')} – {week_end.strftime('%d %b')}"
+
+    # Find week topic from weekly plan config
+    week_number = max(1, ((selected_date - plan.start_date).days // 7) + 1)
+    weekly_topics = []
+    cfg_weekly = plan.config.get('weekly_plan', [])
+    for wp in cfg_weekly:
+        w_range = wp.get('weeks', '')
+        if str(week_number) in w_range or f"{week_number}–" in w_range or f"–{week_number}" in w_range:
+            weekly_topics.extend(wp.get('topics', []))
+
+    # Selected day's log
+    current_log = logs_by_date.get(selected_date)
+    if not current_log and selected_day_num >= 1 and selected_day_num <= plan.duration_days:
+        current_log = logs_by_day.get(selected_day_num)
+
+    daily_study_tasks = current_log.study_tasks if current_log else []
+    daily_reflection = current_log.reflection if current_log else {'learned': '', 'difficult': '', 'improve': ''}
+
+    # Combine with predefined habit checkboxes
+    daily_checkboxes = plan.config.get('daily_checkboxes', [])
+    combined_habits = []
+    for cb in daily_checkboxes:
+        k = cb['key']
+        is_done = current_log.checkboxes.get(k, False) if current_log else False
+        combined_habits.append({
+            'key': k,
+            'label': cb['label'],
+            'checked': is_done
+        })
+
+    # Navigation days
+    prev_day = selected_date - timedelta(days=1)
+    next_day = selected_date + timedelta(days=1)
+
+    # Exam / Milestone target countdown
+    exam_name = plan.config.get('exam_name', 'Target Exam / Goal')
+    exam_date_str = plan.config.get('exam_date', '')
+    days_to_exam = None
+    if exam_date_str:
+        try:
+            exam_dt = datetime.strptime(exam_date_str, '%Y-%m-%d').date()
+            days_to_exam = (exam_dt - today).days
+        except ValueError:
+            pass
+
+    return render_template(
+        'tracker/planner.html',
+        plan=plan,
+        selected_date=selected_date,
+        selected_day_num=selected_day_num,
+        today=today,
+        is_today=(selected_date == today),
+        prev_day=prev_day,
+        next_day=next_day,
+        month_name=month_name,
+        prev_month_date=prev_month_date,
+        next_month_date=next_month_date,
+        month_calendar=month_calendar,
+        week_label=week_label,
+        weekly_topics=weekly_topics,
+        current_log=current_log,
+        daily_study_tasks=daily_study_tasks,
+        daily_reflection=daily_reflection,
+        combined_habits=combined_habits,
+        exam_name=exam_name,
+        exam_date_str=exam_date_str,
+        days_to_exam=days_to_exam,
+    )
+
+
+@tracker_bp.route('/<int:plan_id>/planner/task/add', methods=['POST'])
+@login_required
+def planner_add_task(plan_id):
+    """Add a study task to a specific day in the planner."""
+    plan = _get_plan_or_404(plan_id)
+    date_str = request.form.get('date', '').strip()
+    title = request.form.get('title', '').strip()
+    category = request.form.get('category', 'Study').strip() or 'Study'
+
+    if not title:
+        flash('Task title cannot be empty.', 'warning')
+        return redirect(url_for('tracker.planner', plan_id=plan.id, date=date_str))
+
+    try:
+        task_date = datetime.strptime(date_str, '%Y-%m-%d').date() if date_str else date.today()
+    except ValueError:
+        task_date = date.today()
+
+    day_number = (task_date - plan.start_date).days + 1
+    log = DailyLog.query.filter_by(plan_id=plan.id, date=task_date).first()
+    if not log:
+        log = DailyLog(
+            plan_id=plan.id,
+            day_number=day_number if 1 <= day_number <= plan.duration_days else 1,
+            date=task_date
+        )
+        db.session.add(log)
+        db.session.flush()
+
+    tasks = log.study_tasks
+    new_task = {
+        'id': str(uuid.uuid4())[:8],
+        'title': title,
+        'category': category,
+        'completed': False,
+        'created_at': datetime.now().isoformat()
+    }
+    tasks.append(new_task)
+    log.study_tasks = tasks
+    db.session.commit()
+
+    if request.headers.get('X-Requested-With') == 'XMLHttpRequest' or request.is_json:
+        return jsonify({'ok': True, 'task': new_task, 'completion_pct': log.completion_pct})
+
+    flash('Task added to your study plan!', 'success')
+    return redirect(url_for('tracker.planner', plan_id=plan.id, date=task_date.isoformat()))
+
+
+@tracker_bp.route('/<int:plan_id>/planner/task/toggle', methods=['POST'])
+@login_required
+def planner_toggle_task(plan_id):
+    """Toggle completion for a study task or habit checkbox."""
+    plan = _get_plan_or_404(plan_id)
+    date_str = request.form.get('date', '').strip()
+    task_id = request.form.get('task_id', '').strip()
+    is_habit = request.form.get('is_habit') == 'true'
+
+    try:
+        task_date = datetime.strptime(date_str, '%Y-%m-%d').date() if date_str else date.today()
+    except ValueError:
+        task_date = date.today()
+
+    day_number = (task_date - plan.start_date).days + 1
+    log = DailyLog.query.filter_by(plan_id=plan.id, date=task_date).first()
+    if not log:
+        log = DailyLog(
+            plan_id=plan.id,
+            day_number=day_number if 1 <= day_number <= plan.duration_days else 1,
+            date=task_date
+        )
+        db.session.add(log)
+        db.session.flush()
+
+    new_val = False
+    if is_habit:
+        cb = log.checkboxes
+        cb[task_id] = not cb.get(task_id, False)
+        log.checkboxes = cb
+        new_val = cb[task_id]
+    else:
+        tasks = log.study_tasks
+        for t in tasks:
+            if t.get('id') == task_id:
+                t['completed'] = not t.get('completed', False)
+                new_val = t['completed']
+                break
+        log.study_tasks = tasks
+
+    db.session.commit()
+    return jsonify({'ok': True, 'completed': new_val, 'completion_pct': log.completion_pct})
+
+
+@tracker_bp.route('/<int:plan_id>/planner/task/delete', methods=['POST'])
+@login_required
+def planner_delete_task(plan_id):
+    """Delete a task from the daily study plan."""
+    plan = _get_plan_or_404(plan_id)
+    date_str = request.form.get('date', '').strip()
+    task_id = request.form.get('task_id', '').strip()
+
+    try:
+        task_date = datetime.strptime(date_str, '%Y-%m-%d').date() if date_str else date.today()
+    except ValueError:
+        task_date = date.today()
+
+    log = DailyLog.query.filter_by(plan_id=plan.id, date=task_date).first()
+    if log:
+        tasks = [t for t in log.study_tasks if t.get('id') != task_id]
+        log.study_tasks = tasks
+        db.session.commit()
+
+    if request.headers.get('X-Requested-With') == 'XMLHttpRequest' or request.is_json:
+        return jsonify({'ok': True, 'completion_pct': log.completion_pct if log else 0})
+
+    flash('Task removed.', 'info')
+    return redirect(url_for('tracker.planner', plan_id=plan.id, date=task_date.isoformat()))
+
+
+@tracker_bp.route('/<int:plan_id>/planner/reflection', methods=['POST'])
+@login_required
+def planner_save_reflection(plan_id):
+    """Save daily reflection: learned, difficult, and improve."""
+    plan = _get_plan_or_404(plan_id)
+    date_str = request.form.get('date', '').strip()
+    learned = request.form.get('learned', '').strip()
+    difficult = request.form.get('difficult', '').strip()
+    improve = request.form.get('improve', '').strip()
+
+    try:
+        task_date = datetime.strptime(date_str, '%Y-%m-%d').date() if date_str else date.today()
+    except ValueError:
+        task_date = date.today()
+
+    day_number = (task_date - plan.start_date).days + 1
+    log = DailyLog.query.filter_by(plan_id=plan.id, date=task_date).first()
+    if not log:
+        log = DailyLog(
+            plan_id=plan.id,
+            day_number=day_number if 1 <= day_number <= plan.duration_days else 1,
+            date=task_date
+        )
+        db.session.add(log)
+        db.session.flush()
+
+    log.reflection = {
+        'learned': learned,
+        'difficult': difficult,
+        'improve': improve
+    }
+    db.session.commit()
+
+    if request.headers.get('X-Requested-With') == 'XMLHttpRequest' or request.is_json:
+        return jsonify({'ok': True, 'message': 'Daily reflection saved successfully!'})
+
+    flash('Daily reflection saved!', 'success')
+    return redirect(url_for('tracker.planner', plan_id=plan.id, date=task_date.isoformat()))
+
+
+@tracker_bp.route('/<int:plan_id>/planner/copy-yesterday', methods=['POST'])
+@login_required
+def planner_copy_yesterday(plan_id):
+    """Copy incomplete or active tasks from yesterday into today's plan."""
+    plan = _get_plan_or_404(plan_id)
+    date_str = request.form.get('date', '').strip()
+
+    try:
+        curr_date = datetime.strptime(date_str, '%Y-%m-%d').date() if date_str else date.today()
+    except ValueError:
+        curr_date = date.today()
+
+    prev_date = curr_date - timedelta(days=1)
+    prev_log = DailyLog.query.filter_by(plan_id=plan.id, date=prev_date).first()
+    if not prev_log or not prev_log.study_tasks:
+        flash("No tasks found from yesterday to copy.", "info")
+        return redirect(url_for('tracker.planner', plan_id=plan.id, date=curr_date.isoformat()))
+
+    curr_day_number = (curr_date - plan.start_date).days + 1
+    curr_log = DailyLog.query.filter_by(plan_id=plan.id, date=curr_date).first()
+    if not curr_log:
+        curr_log = DailyLog(
+            plan_id=plan.id,
+            day_number=curr_day_number if 1 <= curr_day_number <= plan.duration_days else 1,
+            date=curr_date
+        )
+        db.session.add(curr_log)
+        db.session.flush()
+
+    existing_titles = {t.get('title') for t in curr_log.study_tasks}
+    new_tasks = list(curr_log.study_tasks)
+    copied_count = 0
+
+    for pt in prev_log.study_tasks:
+        if pt.get('title') not in existing_titles:
+            new_tasks.append({
+                'id': str(uuid.uuid4())[:8],
+                'title': pt.get('title'),
+                'category': pt.get('category', 'Study'),
+                'completed': False,
+                'created_at': datetime.now().isoformat()
+            })
+            copied_count += 1
+
+    curr_log.study_tasks = new_tasks
+    db.session.commit()
+
+    flash(f"Copied {copied_count} task(s) from yesterday's plan!", "success")
+    return redirect(url_for('tracker.planner', plan_id=plan.id, date=curr_date.isoformat()))
+
+
+@tracker_bp.route('/<int:plan_id>/planner/set-target', methods=['POST'])
+@login_required
+def planner_set_target(plan_id):
+    """Set target exam name and date."""
+    plan = _get_plan_or_404(plan_id)
+    exam_name = request.form.get('exam_name', '').strip() or 'Target Exam'
+    exam_date = request.form.get('exam_date', '').strip()
+
+    cfg = plan.config
+    cfg['exam_name'] = exam_name
+    cfg['exam_date'] = exam_date
+    plan.config = cfg
+    db.session.commit()
+
+    flash('Exam / Goal target date updated!', 'success')
+    date_str = request.form.get('date', '')
+    return redirect(url_for('tracker.planner', plan_id=plan.id, date=date_str or None))
+
+
+@tracker_bp.route('/<int:plan_id>/planner/ai-tutor', methods=['POST'])
+@login_required
+def planner_ai_tutor(plan_id):
+    """Provide AI study tutoring tips and motivation."""
+    plan = _get_plan_or_404(plan_id)
+    query = request.form.get('query', '').strip() or 'How can I plan my study session effectively today?'
+    
+    # Generate structured study advice based on active plan context
+    advice = (
+        f"🎯 **Study Tip for {plan.name}:**\n\n"
+        f"1. **Deep Work Block:** Tackle your most challenging topic first using a 50-minute focused sprint followed by a 10-minute active recall break.\n"
+        f"2. **Active Retrieval:** Instead of re-reading notes, write down core formulas or pseudocode from memory before consulting solutions.\n"
+        f"3. **Daily Reflection Power:** Fill out your 3 daily reflection prompts at the end of your session to lock in what worked and improve tomorrow!"
+    )
+    return jsonify({'ok': True, 'response': advice})
 
 
 # ═══════════════════════════════════════════════════════════════════════════════

@@ -66,9 +66,85 @@ def _task_stats(tasks):
     }
 
 
+@tasks_bp.route('/home')
+@login_required
+def home():
+    """Central Home Dashboard for easy access to tasks, study planner, and teams."""
+    today = date.today()
+    # Personal tasks today
+    today_tasks = _query_personal_tasks(current_user.id, 'all', 'all', '', today, today)
+    completed_today = _query_personal_tasks(current_user.id, 'Completed', 'all', '', today, today)
+    stats = _task_stats(today_tasks + completed_today)
+
+    # Active Growth Plan / Study Planner info
+    from app.tracker_models import GrowthPlan, DailyLog
+    active_plan = GrowthPlan.query.filter_by(user_id=current_user.id, is_active=True).order_by(GrowthPlan.created_at.desc()).first()
+    plan_info = None
+    if active_plan:
+        days_elapsed = (today - active_plan.start_date).days + 1
+        active_day_num = max(1, min(days_elapsed, active_plan.duration_days))
+        today_log = DailyLog.query.filter_by(plan_id=active_plan.id, date=today).first()
+        today_log_pct = today_log.completion_pct if today_log else 0
+
+        exam_name = active_plan.config.get('exam_name', 'Target Exam / Goal')
+        exam_date_str = active_plan.config.get('exam_date')
+        days_to_exam = None
+        if exam_date_str:
+            try:
+                exam_dt = datetime.strptime(exam_date_str, '%Y-%m-%d').date()
+                days_to_exam = (exam_dt - today).days
+            except ValueError:
+                pass
+
+        plan_info = {
+            'plan': active_plan,
+            'day_num': active_day_num,
+            'today_pct': today_log_pct,
+            'exam_name': exam_name,
+            'days_to_exam': days_to_exam,
+            'study_tasks_count': len(today_log.study_tasks) if today_log else 0,
+            'today_log': today_log,
+        }
+
+    # Upcoming meetings for user
+    from app.models import Meeting, MeetingAttendee
+    upcoming_meetings = Meeting.query.join(MeetingAttendee).filter(
+        MeetingAttendee.user_id == current_user.id,
+        Meeting.scheduled_for >= datetime.combine(today, time.min)
+    ).order_by(Meeting.scheduled_for.asc()).limit(3).all()
+
+    # User's org count
+    from app.models import OrgMember
+    orgs_count = OrgMember.query.filter_by(user_id=current_user.id).count()
+
+    hour = datetime.now().hour
+    if 5 <= hour < 12:
+        greeting = "Good morning"
+    elif 12 <= hour < 17:
+        greeting = "Good afternoon"
+    else:
+        greeting = "Good evening"
+
+    return render_template(
+        'home.html',
+        today=today,
+        greeting=greeting,
+        today_tasks=today_tasks[:6],
+        stats=stats,
+        plan_info=plan_info,
+        upcoming_meetings=upcoming_meetings,
+        orgs_count=orgs_count,
+    )
+
+
 @tasks_bp.route('/')
+@tasks_bp.route('/tasks')
 @login_required
 def view_tasks():
+    # If navigating to root '/' with no search/filter params, redirect to Home dashboard
+    if request.path == '/' and not request.args:
+        return redirect(url_for('tasks.home'))
+
     status_filter = request.args.get('status', 'all')
     priority_filter = request.args.get('priority', 'all')
     search = request.args.get('q', '').strip()
