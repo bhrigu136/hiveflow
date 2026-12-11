@@ -3,7 +3,28 @@
 {% block title %}My Tasks - HiveFlow{% endblock %}
 {% block content %}
 <section class="task-workspace" x-data="taskEditor()">
-  <header class="workspace-header"><div><p>{{ day_label }}</p><h1>My Tasks</h1></div><div class="workspace-actions"><a href="{{ url_for('calendar.my_calendar') }}" class="ui-btn ui-btn--secondary ui-btn--sm"><i data-lucide="calendar-days"></i> Calendar</a><button type="button" class="ui-btn ui-btn--primary ui-btn--sm" @click="$refs.taskTitle.focus()"><i data-lucide="plus"></i> Add task</button></div></header>
+  <header class="workspace-header">
+    <div><p>{{ day_label }}</p><h1>My Tasks</h1></div>
+    <div class="workspace-actions">
+      {% if current_user.google_access_token and current_user.google_refresh_token %}
+      <div class="google-status-wrapper" x-data="{ googleMenuOpen: false }" @click.outside="googleMenuOpen = false">
+        <button type="button" class="ui-btn ui-btn--secondary ui-btn--sm google-status-btn" @click="googleMenuOpen = !googleMenuOpen" :aria-expanded="googleMenuOpen">
+          <span class="google-dot" aria-hidden="true"></span> Google Connected <i data-lucide="chevron-down"></i>
+        </button>
+        <div class="google-dropdown" :class="{ 'open': googleMenuOpen }">
+          <form action="{{ url_for('google.disconnect_google') }}" method="POST" style="margin:0;" data-confirm="Disconnect Google Calendar? Existing task events will no longer sync.">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+            <button type="submit" class="google-disconnect-btn"><i data-lucide="unplug"></i> Disconnect Google</button>
+          </form>
+        </div>
+      </div>
+      {% else %}
+      <a href="{{ url_for('google.connect_google') }}" class="btn-google-connect"><span class="google-icon">G</span> Connect Google</a>
+      {% endif %}
+      <a href="{{ url_for('calendar.my_calendar') }}" class="ui-btn ui-btn--secondary ui-btn--sm"><i data-lucide="calendar-days"></i> Calendar</a>
+      <button type="button" class="ui-btn ui-btn--primary ui-btn--sm" @click="$refs.taskTitle.focus()"><i data-lucide="plus"></i> Add task</button>
+    </div>
+  </header>
   <form action="{{ url_for('tasks.add_task') }}" method="POST" class="quick-task-form"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><i data-lucide="plus"></i><input x-ref="taskTitle" name="title" maxlength="100" required autocomplete="off" placeholder="Add a task"><input type="date" name="deadline" aria-label="Due date"><select name="priority" aria-label="Priority"><option>Low</option><option selected>Medium</option><option>High</option></select><input name="category" maxlength="50" placeholder="Category" aria-label="Category"><button class="icon-submit" title="Add task" aria-label="Add task"><i data-lucide="arrow-up"></i></button></form>
   <div class="task-toolbar"><div class="day-switcher">{% if not show_all %}<a href="{{ url_for('tasks.view_tasks', date=prev_date, **nav_args) }}" class="icon-control" title="Previous day"><i data-lucide="chevron-left"></i></a>{% endif %}<strong>{{ day_label }}</strong>{% if not show_all %}<a href="{{ url_for('tasks.view_tasks', date=next_date, **nav_args) }}" class="icon-control" title="Next day"><i data-lucide="chevron-right"></i></a>{% endif %}</div><div class="task-toolbar-actions"><form action="{{ url_for('tasks.complete_all') }}" method="POST"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><button class="text-action">Mark all done</button></form><a class="text-action" href="{{ url_for('tasks.archive') }}">Archive</a>{% if show_all %}<a class="text-action" href="{{ url_for('tasks.view_tasks') }}">Today</a>{% else %}<a class="text-action" href="{{ url_for('tasks.view_tasks', date='all', **nav_args) }}">Show all</a>{% endif %}</div></div>
   <form method="GET" class="task-filter-row"><input type="search" name="q" value="{{ search }}" placeholder="Search tasks" aria-label="Search tasks"><select name="priority" aria-label="Filter priority"><option value="all">All priorities</option>{% for value in ['Low', 'Medium', 'High'] %}<option value="{{ value }}" {% if priority_filter == value %}selected{% endif %}>{{ value }}</option>{% endfor %}</select><input type="hidden" name="date" value="{{ date_filter if not show_all else 'all' }}"><button type="submit" class="icon-control" title="Apply filters" aria-label="Apply filters"><i data-lucide="filter"></i></button></form>

@@ -37,6 +37,9 @@ def planner_world(app):
             'modules': ['topics', 'weekly', 'goals'],
             'exam_name': 'GATE CSE 2027',
             'exam_date': (today + timedelta(days=60)).isoformat(),
+            'zen_alpha_tests': [
+                {'id': 'dbms-test-05', 'name': 'DBMS Test 05', 'category': 'Database Management Systems (DBMS)', 'score': 82},
+            ],
             'daily_checkboxes': [
                 {'key': 'dsa', 'label': 'DSA Practice'},
                 {'key': 'sql', 'label': 'SQL Queries'},
@@ -81,6 +84,8 @@ class TestHomeAndStudyPlanner:
         assert b"GATE CSE 2027" in res.data
         assert b"Personal Math Task" in res.data
         assert b"Open Study Planner" in res.data
+        assert b"My Profile" in res.data
+        assert b'href="/auth/profile"' in res.data
 
     def test_root_redirects_authenticated_user_to_home(self, client, planner_world):
         login(client, "study_student")
@@ -96,7 +101,10 @@ class TestHomeAndStudyPlanner:
         assert b"Study Planner" in res.data
         assert b"Plan your day, tick it off, see your week." in res.data
         assert b"Daily reflection" in res.data
-        assert b"Ask AI Tutor" in res.data
+        assert b"Ask AI Tutor" not in res.data
+        assert b"sp-task-subject-options" in res.data
+        assert b"questionTargetField" in res.data
+        assert b"zenAlphaTest" in res.data
 
     def test_planner_add_and_toggle_task(self, client, planner_world):
         login(client, "study_student")
@@ -106,13 +114,28 @@ class TestHomeAndStudyPlanner:
         # Add task via AJAX
         res = client.post(
             f'/tracker/{plan_id}/planner/task/add',
-            data={'title': 'Solve Dijkstra Algorithm', 'category': 'DSA', 'date': today_str},
+            data={
+                'title': 'Solve Dijkstra Algorithm',
+                'category': 'Algorithms',
+                'task_type': 'PYQ',
+                'question_target': '20',
+                'start_time': '09:30',
+                'duration': '1h 30m',
+                'remarks': 'Review edge cases',
+                'date': today_str,
+            },
             headers={'X-Requested-With': 'XMLHttpRequest'}
         )
         assert res.status_code == 200
         data = res.get_json()
         assert data['ok'] is True
         task_id = data['task']['id']
+        assert data['task']['topic'] == 'Solve Dijkstra Algorithm'
+        assert data['task']['task_type'] == 'PYQ'
+        assert data['task']['question_target'] == 20
+        assert data['task']['start_time'] == '09:30'
+        assert data['task']['duration'] == '1h 30m'
+        assert data['task']['remarks'] == 'Review edge cases'
 
         # Toggle task
         t_res = client.post(
@@ -124,6 +147,76 @@ class TestHomeAndStudyPlanner:
         t_data = t_res.get_json()
         assert t_data['ok'] is True
         assert t_data['completed'] is True
+
+    def test_planner_add_task_with_custom_networking_subject(self, app, client, planner_world):
+        login(client, "study_student")
+        plan_id = planner_world['plan_id']
+        today_str = date.today().isoformat()
+
+        # Add custom Networking task using category=Other + other_category=Networking
+        res = client.post(
+            f'/tracker/{plan_id}/planner/task/add',
+            data={
+                'title': 'Revise TCP/IP and Subnetting Concepts',
+                'category': 'Other',
+                'other_category': 'Networking',
+                'task_type': 'Study',
+                'date': today_str,
+            },
+            headers={'X-Requested-With': 'XMLHttpRequest'}
+        )
+        assert res.status_code == 200
+        data = res.get_json()
+        assert data['ok'] is True
+        assert data['task']['category'] == 'Networking'
+        assert data['task']['title'] == 'Revise TCP/IP and Subnetting Concepts'
+
+        # Verify Networking is automatically saved in plan's custom subjects
+        with app.app_context():
+            plan = db.session.get(GrowthPlan, plan_id)
+            assert 'Networking' in plan.config.get('custom_subjects', [])
+
+        # Verify subsequent planner view renders the custom Networking subject
+        view_res = client.get(f'/tracker/{plan_id}/planner')
+        assert view_res.status_code == 200
+        assert b"Networking" in view_res.data
+
+    def test_planner_add_test_links_configured_zen_alpha_test(self, client, planner_world):
+        login(client, "study_student")
+        plan_id = planner_world['plan_id']
+        res = client.post(
+            f'/tracker/{plan_id}/planner/task/add',
+            data={
+                'title': 'Complete DBMS assessment',
+                'category': 'Database Management Systems (DBMS)',
+                'task_type': 'Test',
+                'zen_alpha_test_id': 'dbms-test-05',
+                'test_type': 'Subject',
+                'date': date.today().isoformat(),
+            },
+            headers={'X-Requested-With': 'XMLHttpRequest'}
+        )
+        assert res.status_code == 200
+        task = res.get_json()['task']
+        assert task['test_name'] == 'DBMS Test 05'
+        assert task['zen_alpha_test_id'] == 'dbms-test-05'
+        assert task['test_score'] == 82
+
+    def test_planner_requires_question_target_for_pyq(self, client, planner_world):
+        login(client, "study_student")
+        plan_id = planner_world['plan_id']
+        res = client.post(
+            f'/tracker/{plan_id}/planner/task/add',
+            data={
+                'title': 'Practice DBMS PYQs',
+                'category': 'Database Management Systems (DBMS)',
+                'task_type': 'PYQ',
+                'date': date.today().isoformat(),
+            },
+            headers={'X-Requested-With': 'XMLHttpRequest'}
+        )
+        assert res.status_code == 400
+        assert res.get_json()['ok'] is False
 
     def test_planner_save_reflection(self, app, client, planner_world):
         login(client, "study_student")
@@ -193,3 +286,53 @@ class TestHomeAndStudyPlanner:
         ai_data = ai_res.get_json()
         assert ai_data['ok'] is True
         assert 'Deep Work Block' in ai_data['response']
+
+    def test_planner_daily_log_avoids_unique_constraint_violation(self, app, client, planner_world):
+        """Verifies that adding tasks on dates where day_number would collide or fall out of range never raises UniqueViolation."""
+        login(client, "study_student")
+        plan_id = planner_world['plan_id']
+
+        with app.app_context():
+            # Seed day_number = 1 with a future date
+            plan = db.session.get(GrowthPlan, plan_id)
+            plan.start_date = date.today() + timedelta(days=5)
+            existing_day1 = DailyLog(
+                plan_id=plan.id,
+                day_number=1,
+                date=plan.start_date,
+            )
+            db.session.add(existing_day1)
+            db.session.commit()
+
+        # Add task for TODAY (which is 5 days prior to start_date, so rel_day <= 0)
+        today_str = date.today().isoformat()
+        res = client.post(
+            f'/tracker/{plan_id}/planner/task/add',
+            data={
+                'title': 'Pre-start Study Task',
+                'category': 'Algorithms',
+                'task_type': 'Study',
+                'date': today_str,
+            },
+            headers={'X-Requested-With': 'XMLHttpRequest'}
+        )
+        assert res.status_code == 200
+        data = res.get_json()
+        assert data['ok'] is True
+        assert data['task']['title'] == 'Pre-start Study Task'
+
+        # Also add task for a date far beyond plan.duration_days
+        future_date_str = (date.today() + timedelta(days=200)).isoformat()
+        res_future = client.post(
+            f'/tracker/{plan_id}/planner/task/add',
+            data={
+                'title': 'Post-duration Study Task',
+                'category': 'Revision',
+                'task_type': 'Study',
+                'date': future_date_str,
+            },
+            headers={'X-Requested-With': 'XMLHttpRequest'}
+        )
+        assert res_future.status_code == 200
+        assert res_future.get_json()['ok'] is True
+

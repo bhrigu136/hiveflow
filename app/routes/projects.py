@@ -23,7 +23,7 @@ def create_project(org_slug):
         name = request.form.get('name', '').strip()
         description = request.form.get('description', '').strip()
         repo_url = request.form.get('repo_url', '').strip()
-        
+
         if not name:
             flash('Project name is required.', 'danger')
             return redirect(url_for('projects.create_project', org_slug=org_slug))
@@ -57,12 +57,12 @@ def create_project(org_slug):
                 flash(str(exc), 'danger')
                 return redirect(url_for('projects.create_project', org_slug=org_slug))
 
-        
+
         db.session.commit()
-        
+
         flash(f'Project "{name}" created successfully!', 'success')
         return redirect(url_for('orgs.dashboard', slug=org.slug))
-        
+
     return render_template('projects/create.html', org=org)
 
 @projects_bp.route('/<int:project_id>')
@@ -70,21 +70,21 @@ def create_project(org_slug):
 def dashboard(project_id):
     project = Project.query.get_or_404(project_id)
     org = project.organization
-    
+
     # Verify membership
     membership = get_membership(org.id)
     if not membership:
         flash('You do not have permission to view this project.', 'danger')
         return redirect(url_for('orgs.list_orgs'))
-        
+
     # Get tasks for this project
     tasks = Task.query.filter_by(project_id=project.id).all()
-    
+
     # Separate tasks by status for a Kanban view
     pending_tasks = [t for t in tasks if t.status == 'Pending']
     working_tasks = [t for t in tasks if t.status == 'Working']
     completed_tasks = [t for t in tasks if t.status == 'Completed']
-    
+
     # Get organization members for task assignment
     org_members = OrgMember.query.filter_by(org_id=org.id).all()
 
@@ -113,7 +113,7 @@ def add_task(project_id):
     description = request.form.get('description', '').strip()
     priority = request.form.get('priority', 'Medium')
     assigned_to = request.form.get('assigned_to')
-    
+
     if not title:
         flash('Task title is required.', 'danger')
         return redirect(url_for('projects.dashboard', project_id=project.id))
@@ -152,9 +152,9 @@ def add_task(project_id):
         assigned_to=validated_assigned_to,
         status='Pending'
     )
-    
+
     db.session.add(new_task)
-    
+
 
     if new_task.assigned_to and new_task.assigned_to != current_user.id:
         create_notification(
@@ -162,9 +162,9 @@ def add_task(project_id):
             f"{current_user.name or current_user.username} assigned you a task: {title}",
             url_for('projects.dashboard', project_id=project.id)
         )
-    
+
     db.session.commit()
-    
+
     flash('Task added successfully.', 'success')
     return redirect(url_for('projects.dashboard', project_id=project.id))
 

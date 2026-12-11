@@ -11,6 +11,7 @@ import calendar as py_calendar
 from flask import Blueprint, render_template, request, redirect, url_for, flash, jsonify, abort
 from flask_login import login_required, current_user
 from datetime import datetime, date, timedelta
+from sqlalchemy.exc import IntegrityError
 from app.extensions import db
 from app.tracker_models import (
     GrowthPlan, DailyLog, TopicEntry,
@@ -350,7 +351,80 @@ def create_plan():
 
 # ═══════════════════════════════════════════════════════════════════════════════
 # STUDY PLANNER (ZENALPHA INSPIRED)
-# ═══════════════════════════════════════════════════════════════════════════════
+def _get_or_create_planner_daily_log(plan, target_date):
+    """Safely get or create a DailyLog for a given date in a growth plan.
+
+    Avoids violating `uq_daily_log_plan_day` (plan_id, day_number) by:
+    1. Checking if a row already exists for this exact date.
+    2. Checking if a row exists for the expected relative day_number.
+    3. Allocating an unused day_number if date is outside start_date..duration range
+       or if day_number is already occupied.
+    4. Automatically extending plan.duration_days if needed.
+    """
+    # 1. Existing log by date
+    log = DailyLog.query.filter_by(plan_id=plan.id, date=target_date).first()
+    if log:
+        return log
+
+    # 2. Expected relative day number
+    rel_day = (target_date - plan.start_date).days + 1
+
+    # Check if a log already exists for this day_number
+    if rel_day >= 1:
+        log_by_day = DailyLog.query.filter_by(plan_id=plan.id, day_number=rel_day).first()
+        if log_by_day:
+            if log_by_day.date != target_date:
+                log_by_day.date = target_date
+            return log_by_day
+
+    # 3. Determine a safe, unused day_number
+    existing_days = {
+        row[0] for row in db.session.query(DailyLog.day_number).filter_by(plan_id=plan.id).all()
+    }
+
+    if rel_day >= 1 and rel_day not in existing_days:
+        chosen_day = rel_day
+    else:
+        # Find next positive integer not in existing_days
+        max_existing = max(existing_days) if existing_days else 0
+        candidate = max(max_existing + 1, plan.duration_days + 1)
+        while candidate in existing_days:
+            candidate += 1
+        chosen_day = candidate
+
+    if chosen_day > plan.duration_days:
+        plan.duration_days = chosen_day
+
+    new_log = DailyLog(
+        plan_id=plan.id,
+        day_number=chosen_day,
+        date=target_date,
+    )
+    db.session.add(new_log)
+    try:
+        db.session.flush()
+        return new_log
+    except IntegrityError:
+        db.session.rollback()
+        # Handle parallel creation or key collision
+        fallback = DailyLog.query.filter_by(plan_id=plan.id, date=target_date).first()
+        if fallback:
+            return fallback
+        existing_days = {
+            row[0] for row in db.session.query(DailyLog.day_number).filter_by(plan_id=plan.id).all()
+        }
+        fallback_day = (max(existing_days) if existing_days else 0) + 1
+        if fallback_day > plan.duration_days:
+            plan.duration_days = fallback_day
+        retry_log = DailyLog(
+            plan_id=plan.id,
+            day_number=fallback_day,
+            date=target_date,
+        )
+        db.session.add(retry_log)
+        db.session.flush()
+        return retry_log
+
 
 @tracker_bp.route('/planner')
 @login_required
@@ -524,6 +598,43 @@ def planner(plan_id):
         exam_name=exam_name,
         exam_date_str=exam_date_str,
         days_to_exam=days_to_exam,
+        zen_alpha_tests=plan.config.get('zen_alpha_tests', []),
+        available_subjects=(
+            [
+                'Digital Logic',
+                'Database Management Systems (DBMS)',
+                'Computer Organization & Architecture (COA)',
+                'Operating Systems',
+                'Algorithms',
+                'C Programming',
+                'Data Structures',
+                'Computer Networks',
+                'Discrete Mathematics',
+                'Theory of Computation (TOC)',
+                'Compiler Design',
+                'Engineering Mathematics',
+                'General Aptitude',
+            ]
+            + [
+                cs.strip()
+                for cs in plan.config.get('custom_subjects', [])
+                if isinstance(cs, str) and cs.strip() and cs.strip() not in [
+                    'Digital Logic',
+                    'Database Management Systems (DBMS)',
+                    'Computer Organization & Architecture (COA)',
+                    'Operating Systems',
+                    'Algorithms',
+                    'C Programming',
+                    'Data Structures',
+                    'Computer Networks',
+                    'Discrete Mathematics',
+                    'Theory of Computation (TOC)',
+                    'Compiler Design',
+                    'Engineering Mathematics',
+                    'General Aptitude',
+                ]
+            ]
+        ),
     )
 
 
@@ -535,6 +646,108 @@ def planner_add_task(plan_id):
     date_str = request.form.get('date', '').strip()
     title = request.form.get('title', '').strip()
     category = request.form.get('category', 'Study').strip() or 'Study'
+    other_cat = request.form.get('other_category', '').strip()
+    if (category in ('Other', 'Custom', '') or not category) and other_cat:
+        category = other_cat
+    elif other_cat and category == 'Other':
+        category = other_cat
+
+    # If the user added a new custom subject (like "Networking"), auto-persist to plan config
+    default_subjects_set = {
+        'Digital Logic',
+        'Database Management Systems (DBMS)',
+        'Computer Organization & Architecture (COA)',
+        'Operating Systems',
+        'Algorithms',
+        'C Programming',
+        'Data Structures',
+        'Computer Networks',
+        'Discrete Mathematics',
+        'Theory of Computation (TOC)',
+        'Compiler Design',
+        'Engineering Mathematics',
+        'General Aptitude',
+        'Study',
+        'Other',
+    }
+    if category and category not in default_subjects_set:
+        existing_custom = plan.config.get('custom_subjects', [])
+        if not isinstance(existing_custom, list):
+            existing_custom = []
+        if category not in existing_custom:
+            new_cfg = dict(plan.config)
+            new_cfg['custom_subjects'] = list(existing_custom) + [category]
+            plan.config = new_cfg
+            db.session.add(plan)
+
+    task_type = request.form.get('task_type', 'Study').strip()[:30] or 'Study'
+    if task_type not in {'Study', 'Revision', 'PYQ', 'Questions', 'DPP', 'Test', 'Other'}:
+        message = 'Choose a valid study task type.'
+        if request.headers.get('X-Requested-With') == 'XMLHttpRequest' or request.is_json:
+            return jsonify({'ok': False, 'error': message}), 400
+        flash(message, 'warning')
+        return redirect(url_for('tracker.planner', plan_id=plan.id, date=date_str))
+
+    topic = request.form.get('topic', '').strip()[:200]
+    if not topic:
+        topic = title[:200]
+
+    question_target_raw = request.form.get('question_target', '').strip()
+    try:
+        question_target = int(question_target_raw) if question_target_raw else None
+        if task_type in ('PYQ', 'Questions', 'DPP') and question_target is None:
+            raise ValueError
+        if question_target is not None and not 1 <= question_target <= 100000:
+            raise ValueError
+    except ValueError:
+        message = 'Enter a valid target between 0 and 100000.'
+        if request.headers.get('X-Requested-With') == 'XMLHttpRequest' or request.is_json:
+            return jsonify({'ok': False, 'error': message}), 400
+        flash(message, 'warning')
+        return redirect(url_for('tracker.planner', plan_id=plan.id, date=date_str))
+
+    selected_test_id = request.form.get('zen_alpha_test_id', '').strip()
+    selected_test = None
+    configured_tests = plan.config.get('zen_alpha_tests', [])
+    if not isinstance(configured_tests, list):
+        configured_tests = []
+    if selected_test_id:
+        selected_test = next(
+            (test for test in configured_tests
+             if isinstance(test, dict) and str(test.get('id', '')) == selected_test_id),
+            None,
+        )
+        if not selected_test:
+            message = 'The selected Zen Alpha test is not available for this plan.'
+            if request.headers.get('X-Requested-With') == 'XMLHttpRequest' or request.is_json:
+                return jsonify({'ok': False, 'error': message}), 400
+            flash(message, 'warning')
+            return redirect(url_for('tracker.planner', plan_id=plan.id, date=date_str))
+
+    task_details = {
+        'topic': topic,
+        'task_type': task_type,
+        'start_time': request.form.get('start_time', '').strip()[:5],
+        'duration': request.form.get('duration', '').strip()[:20],
+        'question_target': question_target if task_type in ('PYQ', 'Questions', 'DPP') else None,
+        'zen_alpha_test_id': selected_test_id if selected_test and task_type == 'Test' else '',
+        'test_score': selected_test.get('score') if selected_test and task_type == 'Test' else None,
+        'test_name': (
+            str(selected_test.get('name', ''))[:120]
+            if selected_test and task_type == 'Test'
+            else request.form.get('test_name', '').strip()[:120] if task_type == 'Test' else ''
+        ),
+        'test_type': request.form.get('test_type', '').strip()[:50] if task_type == 'Test' else '',
+        'link': request.form.get('link', '').strip()[:500] if task_type == 'Other' else '',
+        'remarks': request.form.get('remarks', '').strip()[:500],
+    }
+
+    if task_details['link'] and not re.match(r'^https?://[^\s]+$', task_details['link'], re.IGNORECASE):
+        message = 'Please enter a valid HTTP or HTTPS link.'
+        if request.headers.get('X-Requested-With') == 'XMLHttpRequest' or request.is_json:
+            return jsonify({'ok': False, 'error': message}), 400
+        flash(message, 'warning')
+        return redirect(url_for('tracker.planner', plan_id=plan.id, date=date_str))
 
     if not title:
         flash('Task title cannot be empty.', 'warning')
@@ -545,16 +758,7 @@ def planner_add_task(plan_id):
     except ValueError:
         task_date = date.today()
 
-    day_number = (task_date - plan.start_date).days + 1
-    log = DailyLog.query.filter_by(plan_id=plan.id, date=task_date).first()
-    if not log:
-        log = DailyLog(
-            plan_id=plan.id,
-            day_number=day_number if 1 <= day_number <= plan.duration_days else 1,
-            date=task_date
-        )
-        db.session.add(log)
-        db.session.flush()
+    log = _get_or_create_planner_daily_log(plan, task_date)
 
     tasks = log.study_tasks
     new_task = {
@@ -564,12 +768,16 @@ def planner_add_task(plan_id):
         'completed': False,
         'created_at': datetime.now().isoformat()
     }
+    new_task.update(task_details)
     tasks.append(new_task)
     log.study_tasks = tasks
     db.session.commit()
 
     if request.headers.get('X-Requested-With') == 'XMLHttpRequest' or request.is_json:
         return jsonify({'ok': True, 'task': new_task, 'completion_pct': log.completion_pct})
+
+    if request.form.get('add_next') == '1':
+        return redirect(url_for('tracker.planner', plan_id=plan.id, date=task_date.isoformat(), add_task='1'))
 
     flash('Task added to your study plan!', 'success')
     return redirect(url_for('tracker.planner', plan_id=plan.id, date=task_date.isoformat()))
@@ -589,16 +797,7 @@ def planner_toggle_task(plan_id):
     except ValueError:
         task_date = date.today()
 
-    day_number = (task_date - plan.start_date).days + 1
-    log = DailyLog.query.filter_by(plan_id=plan.id, date=task_date).first()
-    if not log:
-        log = DailyLog(
-            plan_id=plan.id,
-            day_number=day_number if 1 <= day_number <= plan.duration_days else 1,
-            date=task_date
-        )
-        db.session.add(log)
-        db.session.flush()
+    log = _get_or_create_planner_daily_log(plan, task_date)
 
     new_val = False
     if is_habit:
@@ -633,6 +832,10 @@ def planner_delete_task(plan_id):
         task_date = date.today()
 
     log = DailyLog.query.filter_by(plan_id=plan.id, date=task_date).first()
+    if not log:
+        rel_day = (task_date - plan.start_date).days + 1
+        if rel_day >= 1:
+            log = DailyLog.query.filter_by(plan_id=plan.id, day_number=rel_day).first()
     if log:
         tasks = [t for t in log.study_tasks if t.get('id') != task_id]
         log.study_tasks = tasks
@@ -660,16 +863,7 @@ def planner_save_reflection(plan_id):
     except ValueError:
         task_date = date.today()
 
-    day_number = (task_date - plan.start_date).days + 1
-    log = DailyLog.query.filter_by(plan_id=plan.id, date=task_date).first()
-    if not log:
-        log = DailyLog(
-            plan_id=plan.id,
-            day_number=day_number if 1 <= day_number <= plan.duration_days else 1,
-            date=task_date
-        )
-        db.session.add(log)
-        db.session.flush()
+    log = _get_or_create_planner_daily_log(plan, task_date)
 
     log.reflection = {
         'learned': learned,
@@ -699,20 +893,15 @@ def planner_copy_yesterday(plan_id):
 
     prev_date = curr_date - timedelta(days=1)
     prev_log = DailyLog.query.filter_by(plan_id=plan.id, date=prev_date).first()
+    if not prev_log:
+        prev_day_num = (prev_date - plan.start_date).days + 1
+        if prev_day_num >= 1:
+            prev_log = DailyLog.query.filter_by(plan_id=plan.id, day_number=prev_day_num).first()
     if not prev_log or not prev_log.study_tasks:
         flash("No tasks found from yesterday to copy.", "info")
         return redirect(url_for('tracker.planner', plan_id=plan.id, date=curr_date.isoformat()))
 
-    curr_day_number = (curr_date - plan.start_date).days + 1
-    curr_log = DailyLog.query.filter_by(plan_id=plan.id, date=curr_date).first()
-    if not curr_log:
-        curr_log = DailyLog(
-            plan_id=plan.id,
-            day_number=curr_day_number if 1 <= curr_day_number <= plan.duration_days else 1,
-            date=curr_date
-        )
-        db.session.add(curr_log)
-        db.session.flush()
+    curr_log = _get_or_create_planner_daily_log(plan, curr_date)
 
     existing_titles = {t.get('title') for t in curr_log.study_tasks}
     new_tasks = list(curr_log.study_tasks)
@@ -760,8 +949,7 @@ def planner_set_target(plan_id):
 def planner_ai_tutor(plan_id):
     """Provide AI study tutoring tips and motivation."""
     plan = _get_plan_or_404(plan_id)
-    query = request.form.get('query', '').strip() or 'How can I plan my study session effectively today?'
-    
+
     # Generate structured study advice based on active plan context
     advice = (
         f"🎯 **Study Tip for {plan.name}:**\n\n"

@@ -357,6 +357,107 @@
     color: var(--text-muted);
 }
 
+.sp-task-content { min-width: 0; }
+.sp-task-details {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px 12px;
+    margin-top: 4px;
+    color: var(--text-muted);
+    font-size: 11px;
+}
+.sp-task-details a { color: var(--accent); text-decoration: none; }
+.sp-task-details a:hover { text-decoration: underline; }
+.sp-task-form-grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 0 14px;
+}
+.sp-add-task-panel {
+    width: 100%;
+    margin: 0 0 20px;
+    border: 1px solid var(--accent-ring, var(--border-strong));
+    border-radius: var(--radius-lg);
+    background: var(--surface);
+    box-shadow: var(--shadow-sm);
+}
+.sp-add-task-panel .ui-modal-body { padding: 16px 18px 4px; }
+.sp-add-task-panel-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 14px 18px 0;
+}
+.sp-add-task-panel-head h3 {
+    margin: 0;
+    color: var(--text);
+    font-size: 16px;
+    font-weight: 700;
+}
+.sp-add-task-panel-actions {
+    display: flex;
+    align-items: center;
+    justify-content: flex-start;
+    flex-wrap: wrap;
+    gap: 8px;
+    padding: 8px 18px 16px;
+}
+.sp-add-task-panel-actions .ui-btn--secondary { order: 2; }
+.sp-add-task-panel-actions .ui-btn--primary { order: 0; }
+.sp-add-task-panel-actions .sp-add-next { order: 1; }
+.sp-add-task-panel-actions .sp-cancel-task { order: 2; }
+.sp-task-form-grid .ui-field { min-width: 0; }
+.sp-task-form-grid .sp-task-form-wide { grid-column: 1 / -1; }
+.sp-task-type-options {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 7px;
+}
+.sp-task-type-options label {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 7px 10px;
+    border: 1px solid var(--border);
+    border-radius: 999px;
+    color: var(--text-secondary);
+    font-size: 12px;
+    cursor: pointer;
+}
+.sp-task-type-options input,
+.sp-task-subject-options input { position: absolute; opacity: 0; pointer-events: none; }
+.sp-task-type-options label:has(input:checked),
+.sp-task-subject-options label:has(input:checked) {
+    background: #4f46e5;
+    border: 2px solid #111827;
+    color: #fff;
+    padding: 6px 10px;
+}
+.sp-task-subject-options {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 7px;
+}
+.sp-task-subject-options label {
+    display: inline-flex;
+    align-items: center;
+    padding: 7px 11px;
+    border: 1px solid var(--border);
+    border-radius: 999px;
+    color: var(--text-secondary);
+    font-size: 12px;
+    cursor: pointer;
+}
+.sp-task-conditional[hidden] { display: none; }
+.sp-task-extra-fields[hidden] { display: none; }
+.sp-task-conditional[hidden],
+#otherStudySubjectField[hidden] { display: none !important; }
+@media (max-width: 560px) {
+    .sp-task-form-grid { grid-template-columns: 1fr; }
+    .sp-task-form-grid .sp-task-form-wide { grid-column: auto; }
+    .sp-task-row { align-items: flex-start; gap: 10px; }
+}
+
 .sp-btn-add-dashed {
     width: 100%;
     padding: 14px;
@@ -452,29 +553,6 @@
 }
 
 /* Floating AI Tutor Button */
-.sp-ai-fab {
-    position: fixed;
-    bottom: 28px;
-    right: 32px;
-    background: #4f46e5;
-    color: #fff;
-    padding: 12px 20px;
-    border-radius: 999px;
-    font-size: 14px;
-    font-weight: 700;
-    display: inline-flex;
-    align-items: center;
-    gap: 8px;
-    box-shadow: 0 4px 18px rgba(79, 70, 229, 0.45);
-    border: none;
-    cursor: pointer;
-    z-index: 100;
-    transition: transform 0.15s ease, box-shadow 0.15s ease;
-}
-.sp-ai-fab:hover {
-    transform: translateY(-2px);
-    box-shadow: 0 6px 24px rgba(79, 70, 229, 0.6);
-}
 </style>
 {% endblock %}
 
@@ -621,7 +699,21 @@
                                     onclick="toggleTask('{{ task.id }}', false, this)">
                                 {% if task.completed %}<i data-lucide="check" style="width:13px;height:13px;"></i>{% endif %}
                             </button>
-                            <span class="sp-task-title {% if task.completed %}is-done{% endif %}">{{ task.title }}</span>
+                            <div class="sp-task-content">
+                                <span class="sp-task-title {% if task.completed %}is-done{% endif %}">{{ task.title }}</span>
+                                {% if task.topic or task.task_type or task.start_time or task.duration or task.test_name or task.remarks or task.link %}
+                                <div class="sp-task-details">
+                                    {% if task.topic %}<span>{{ task.topic }}</span>{% endif %}
+                                    {% if task.task_type %}<span>{{ task.task_type }}</span>{% endif %}
+                                    {% if task.start_time %}<span>{{ task.start_time }}</span>{% endif %}
+                                    {% if task.duration %}<span>{{ task.duration }}</span>{% endif %}
+                                    {% if task.question_target and task.task_type == 'PYQ' %}<span>PYQ target: {{ task.question_target }}</span>{% endif %}
+                                    {% if task.test_name %}<span>{{ task.test_name }}{% if task.test_type %} · {{ task.test_type }}{% endif %}{% if task.test_score is not none %} · Score {{ task.test_score }}{% endif %}</span>{% endif %}
+                                    {% if task.link and (task.link.startswith('http://') or task.link.startswith('https://')) %}<a href="{{ task.link }}" target="_blank" rel="noopener noreferrer">Open link</a>{% endif %}
+                                    {% if task.remarks %}<span title="{{ task.remarks }}">{{ task.remarks }}</span>{% endif %}
+                                </div>
+                                {% endif %}
+                            </div>
                         </div>
                         <div style="display: flex; align-items: center; gap: 8px;">
                             <span class="ui-badge ui-badge--info" style="font-size: 10px;">{{ task.category }}</span>
@@ -642,7 +734,7 @@
             </div>
 
             <!-- Dashed Add Task Button -->
-            <button type="button" class="sp-btn-add-dashed" onclick="document.getElementById('addTaskModal').style.display='flex'">
+            <button type="button" id="addStudyTaskTrigger" class="sp-btn-add-dashed" onclick="openStudyTaskForm()">
                 <i data-lucide="plus" style="width:18px;height:18px;"></i>
                 <span>Add Task</span>
             </button>
@@ -683,47 +775,128 @@
 </div>
 
 <!-- ================= FLOATING AI TUTOR BUTTON ================= -->
-<button type="button" class="sp-ai-fab" onclick="document.getElementById('aiTutorModal').style.display='flex'">
-    <i data-lucide="message-square" style="width:18px;height:18px;"></i>
-    <span>Ask AI Tutor</span>
-</button>
-
 <!-- ================= MODAL: ADD TASK ================= -->
-<div class="ui-modal-overlay" id="addTaskModal" style="display:none;" onclick="if(event.target===this)this.style.display='none'">
-    <div class="ui-modal ui-modal--sm">
-        <div class="ui-modal-head">
-            <h3>Add Task for {{ selected_date.strftime('%b %d') }}</h3>
-            <button type="button" class="ui-icon-btn" onclick="document.getElementById('addTaskModal').style.display='none'">
+<section class="sp-add-task-panel" id="addTaskModal" style="display:{% if request.args.get('add_task') == '1' %}block{% else %}none{% endif %};" aria-label="Add study task">
+        <div class="sp-add-task-panel-head">
+            <h3>Add task</h3>
+            <button type="button" class="ui-icon-btn" aria-label="Close add task form" onclick="closeStudyTaskForm()">
                 <i data-lucide="x"></i>
             </button>
         </div>
-        <form action="{{ url_for('tracker.planner_add_task', plan_id=plan.id) }}" method="POST" style="margin:0;">
+        <form id="addStudyTaskForm" action="{{ url_for('tracker.planner_add_task', plan_id=plan.id) }}" method="POST" style="margin:0;">
             <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
             <input type="hidden" name="date" value="{{ selected_date.isoformat() }}">
             <div class="ui-modal-body">
-                <div class="ui-field">
-                    <label class="ui-field-label">Task Title</label>
-                    <input type="text" name="title" class="ui-input" placeholder="e.g. Solve 3 LeetCode Graph problems" required autofocus>
-                </div>
-                <div class="ui-field">
-                    <label class="ui-field-label">Category / Subject</label>
-                    <select name="category" class="ui-select">
-                        <option value="DSA">DSA</option>
-                        <option value="SQL">SQL</option>
-                        <option value="Core CS">Core CS / GATE</option>
-                        <option value="Project">Project / Tech</option>
-                        <option value="Revision">Revision</option>
-                        <option value="Study">Study</option>
-                    </select>
+                <div class="sp-task-form-grid">
+                    <div class="ui-field">
+                        <label class="ui-field-label" for="studyTaskStartTime">Start time</label>
+                        <input id="studyTaskStartTime" type="time" name="start_time" class="ui-input">
+                    </div>
+                    <div class="ui-field">
+                        <label class="ui-field-label" for="studyTaskDuration">Duration</label>
+                        <select id="studyTaskDuration" name="duration" class="ui-select">
+                            <option value="">Choose duration</option>
+                            <option value="15m">15 minutes</option>
+                            <option value="30m">30 minutes</option>
+                            <option value="45m">45 minutes</option>
+                            <option value="1h" selected>1 hour</option>
+                            <option value="1h 30m">1 hour 30 minutes</option>
+                            <option value="2h">2 hours</option>
+                            <option value="3h">3 hours</option>
+                        </select>
+                    </div>
+                    <div class="ui-field sp-task-form-wide">
+                        <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 6px;">
+                            <span class="ui-field-label" style="margin: 0;">Subject</span>
+                            <span style="font-size: 11px; color: var(--text-muted);">Pick below or choose "Other" to add any custom subject</span>
+                        </div>
+                        <div class="sp-task-subject-options">
+                            {% for subject in available_subjects|default(['Digital Logic', 'Database Management Systems (DBMS)', 'Computer Organization & Architecture (COA)', 'Operating Systems', 'Algorithms', 'C Programming', 'Data Structures', 'Computer Networks', 'Discrete Mathematics', 'Theory of Computation (TOC)', 'Compiler Design', 'Engineering Mathematics', 'General Aptitude']) %}
+                            <label><input type="radio" name="category" value="{{ subject }}" {% if loop.first %}checked required{% endif %} onchange="toggleOtherStudySubject()"> {{ subject }}</label>
+                            {% endfor %}
+                            <label><input type="radio" name="category" value="Other" onchange="toggleOtherStudySubject()"> 🖉 Other</label>
+                        </div>
+                    </div>
+                    <div class="ui-field sp-task-form-wide" id="otherStudySubjectField" hidden>
+                        <label class="ui-field-label" for="otherStudySubject">Other subject name <span style="font-weight: 400; color: var(--text-muted);">(e.g. Networking, Microprocessors, Cloud Architecture)</span></label>
+                        <input id="otherStudySubject" type="text" name="other_category" class="ui-input" maxlength="50" list="popularSubjectSuggestions" placeholder="Enter custom subject (e.g. Networking)" disabled>
+                        <datalist id="popularSubjectSuggestions">
+                            <option value="Networking">
+                            <option value="Computer Networks">
+                            <option value="Web Development">
+                            <option value="System Design">
+                            <option value="Machine Learning">
+                            <option value="Cyber Security">
+                            <option value="Cloud Computing">
+                            <option value="Data Science">
+                            <option value="DevOps">
+                        </datalist>
+                    </div>
+                    <div class="ui-field sp-task-form-wide">
+                        <label class="ui-field-label" for="studyTaskTopic">Topic / Task</label>
+                        <input id="studyTaskTopic" type="text" name="title" class="ui-input" maxlength="200" placeholder="e.g. Normalization, Paging, Laplace transform" required autofocus>
+                    </div>
+                    <div class="ui-field sp-task-form-wide">
+                        <span class="ui-field-label">Type</span>
+                        <div class="sp-task-type-options">
+                            {% for task_type, icon in [('Study', '▤'), ('Revision', '▣'), ('PYQ', '▤'), ('Questions', '✎'), ('DPP', '✥'), ('Test', '▧'), ('Other', '•')] %}
+                            <label><input type="radio" name="task_type" value="{{ task_type }}" {% if task_type == 'Study' %}checked{% endif %} onchange="toggleStudyTaskFields()"> {{ icon }} {{ task_type }}</label>
+                            {% endfor %}
+                        </div>
+                    </div>
+                    <div class="ui-field sp-task-form-wide sp-task-conditional" id="questionTargetField" hidden>
+                        <label class="ui-field-label" id="questionTargetLabel" for="questionTarget">Number of questions</label>
+                        <input id="questionTarget" type="number" name="question_target" class="ui-input" min="1" max="100000" placeholder="e.g. 20" disabled>
+                    </div>
+                    <div class="sp-task-extra-fields sp-task-form-wide" id="studyTestFields" hidden>
+                        <div class="ui-field">
+                            <label class="ui-field-label" for="zenAlphaTest">Zen Alpha test <span style="font-weight:400;color:var(--text-muted);">(optional)</span></label>
+                            <select id="zenAlphaTest" name="zen_alpha_test_id" class="ui-select" disabled>
+                                <option value="">No Zen Alpha tests for your category yet</option>
+                                {% for test in zen_alpha_tests if test is mapping %}
+                                <option value="{{ test.id }}" data-name="{{ test.name }}" data-score="{{ test.score if test.score is defined else '' }}" data-category="{{ test.category if test.category is defined else '' }}">{{ test.name }}</option>
+                                {% endfor %}
+                            </select>
+                        </div>
+                        <div class="sp-task-form-grid">
+                            <div class="ui-field">
+                                <label class="ui-field-label" for="studyTestName">Test name</label>
+                                <input id="studyTestName" type="text" name="test_name" class="ui-input" maxlength="120" placeholder="e.g. DBMS Test 05" disabled>
+                            </div>
+                            <div class="ui-field">
+                                <label class="ui-field-label" for="studyTestType">Test type</label>
+                                <select id="studyTestType" name="test_type" class="ui-select" disabled>
+                                    <option value="">—</option>
+                                    <option>Topic</option>
+                                    <option>Subject</option>
+                                    <option>Full length</option>
+                                    <option>Mock</option>
+                                    <option>Other</option>
+                                </select>
+                            </div>
+                            <div class="ui-field" id="testScoreField" hidden>
+                                <label class="ui-field-label" for="testScore">Score</label>
+                                <input id="testScore" type="text" class="ui-input" readonly>
+                            </div>
+                        </div>
+                    </div>
+                    <div class="ui-field sp-task-form-wide sp-task-conditional" id="otherTaskLinkField" hidden>
+                        <label class="ui-field-label" for="studyTaskLink">Link <span style="font-weight:400;color:var(--text-muted);">(optional)</span></label>
+                        <input id="studyTaskLink" type="url" name="link" class="ui-input" maxlength="500" placeholder="https://..." disabled>
+                    </div>
+                    <div class="ui-field sp-task-form-wide">
+                        <label class="ui-field-label" for="studyTaskRemarks">Remarks <span style="font-weight:400;color:var(--text-muted);">(optional)</span></label>
+                        <input id="studyTaskRemarks" type="text" name="remarks" class="ui-input" maxlength="500" placeholder="Anything to remember">
+                    </div>
                 </div>
             </div>
-            <div style="display:flex; justify-content:flex-end; gap:8px; padding:16px 24px; border-top:1px solid var(--border);">
-                <button type="button" class="ui-btn ui-btn--secondary" onclick="document.getElementById('addTaskModal').style.display='none'">Cancel</button>
-                <button type="submit" class="ui-btn ui-btn--primary">Add to Plan</button>
+            <div class="sp-add-task-panel-actions">
+                <button type="submit" class="ui-btn ui-btn--primary">Add</button>
+                <button type="submit" class="ui-btn ui-btn--secondary sp-add-next" name="add_next" value="1">Add &amp; next</button>
+                <button type="button" class="ui-btn ui-btn--ghost sp-cancel-task" onclick="closeStudyTaskForm()">Cancel</button>
             </div>
         </form>
-    </div>
-</div>
+</section>
 
 <!-- ================= MODAL: SET EXAM DATE ================= -->
 <div class="ui-modal-overlay" id="examModal" style="display:none;" onclick="if(event.target===this)this.style.display='none'">
@@ -756,35 +929,118 @@
 </div>
 
 <!-- ================= MODAL: ASK AI TUTOR ================= -->
-<div class="ui-modal-overlay" id="aiTutorModal" style="display:none;" onclick="if(event.target===this)this.style.display='none'">
-    <div class="ui-modal ui-modal--md" style="max-width:560px;">
-        <div class="ui-modal-head" style="background:linear-gradient(135deg, #4f46e5 0%, #7c3aed 100%); color:#fff;">
-            <div style="display:flex; align-items:center; gap:8px;">
-                <i data-lucide="sparkles" style="width:20px;height:20px;"></i>
-                <h3 style="color:#fff; margin:0;">AI Study Tutor</h3>
-            </div>
-            <button type="button" class="ui-icon-btn" style="color:#fff;" onclick="document.getElementById('aiTutorModal').style.display='none'">
-                <i data-lucide="x"></i>
-            </button>
-        </div>
-        <div class="ui-modal-body">
-            <p style="font-size:14px; color:var(--text-secondary); margin-top:0;">
-                Get personalized tips and active recall techniques for <strong>{{ plan.name }}</strong>.
-            </p>
-            <div id="aiResponseBox" style="background:var(--surface-sunken); border:1px solid var(--border); border-radius:var(--radius); padding:16px; font-size:14px; line-height:1.6; color:var(--text); margin-bottom:16px;">
-                💡 <em>Click below to generate personalized study guidance based on today's topics and reflections.</em>
-            </div>
-            <div style="display:flex; gap:8px;">
-                <button type="button" class="ui-btn ui-btn--primary ui-btn--block" onclick="fetchAiAdvice()">
-                    <i data-lucide="sparkles" style="width:16px;height:16px;"></i>
-                    <span>Generate Today's Study Strategy</span>
-                </button>
-            </div>
-        </div>
-    </div>
-</div>
-
 <script>
+function openStudyTaskForm() {
+    const panel = document.getElementById('addTaskModal');
+    panel.style.display = 'block';
+    document.getElementById('studyTaskTopic').focus();
+}
+
+function closeStudyTaskForm() {
+    document.getElementById('addTaskModal').style.display = 'none';
+}
+
+function toggleOtherStudySubject() {
+    const subject = document.querySelector('input[name="category"]:checked');
+    const otherField = document.getElementById('otherStudySubjectField');
+    const otherInput = document.getElementById('otherStudySubject');
+    const showOther = subject && subject.value === 'Other';
+    otherField.hidden = !showOther;
+    otherInput.required = showOther;
+    otherInput.disabled = !showOther;
+    if (showOther) {
+        otherInput.focus();
+    }
+}
+
+function toggleStudyTaskFields() {
+    const selectedType = document.querySelector('input[name="task_type"]:checked')?.value || 'Study';
+    const questionField = document.getElementById('questionTargetField');
+    const questionInput = document.getElementById('questionTarget');
+    const questionLabel = document.getElementById('questionTargetLabel');
+    const testFields = document.getElementById('studyTestFields');
+    const testInputs = testFields.querySelectorAll('input, select');
+    const linkField = document.getElementById('otherTaskLinkField');
+    const linkInput = document.getElementById('studyTaskLink');
+    const showQuestionTarget = ['PYQ', 'Questions', 'DPP'].includes(selectedType);
+    const showTestFields = selectedType === 'Test';
+    const showLink = selectedType === 'Study' || selectedType === 'Other';
+
+    questionField.hidden = !showQuestionTarget;
+    questionInput.disabled = !showQuestionTarget;
+    questionInput.required = showQuestionTarget;
+    questionLabel.textContent = selectedType === 'PYQ' ? 'PYQ target' : 'Number of questions';
+    questionInput.placeholder = selectedType === 'PYQ' ? 'e.g. 20' : 'e.g. 20';
+    testFields.hidden = !showTestFields;
+    testInputs.forEach((input) => { input.disabled = !showTestFields; });
+    linkField.hidden = !showLink;
+    linkInput.disabled = !showLink;
+}
+
+document.getElementById('addStudyTaskForm').addEventListener('submit', function(event) {
+    const otherInput = document.getElementById('otherStudySubject');
+    const selectedSubject = document.querySelector('input[name="category"]:checked');
+    if (selectedSubject?.value === 'Other' && otherInput.value.trim()) {
+        selectedSubject.value = otherInput.value.trim();
+    }
+});
+
+const addTaskPanel = document.getElementById('addTaskModal');
+document.getElementById('addStudyTaskTrigger').insertAdjacentElement('afterend', addTaskPanel);
+if (new URLSearchParams(window.location.search).get('add_task') === '1') {
+    openStudyTaskForm();
+}
+
+document.getElementById('zenAlphaTest').addEventListener('change', function() {
+    const option = this.selectedOptions[0];
+    const nameInput = document.getElementById('studyTestName');
+    const scoreField = document.getElementById('testScoreField');
+    const scoreInput = document.getElementById('testScore');
+    if (option && option.value) {
+        nameInput.value = option.dataset.name || nameInput.value;
+        scoreInput.value = option.dataset.score || '';
+        scoreField.hidden = !option.dataset.score;
+    } else {
+        scoreInput.value = '';
+        scoreField.hidden = true;
+    }
+});
+
+document.querySelectorAll('input[name="category"]').forEach((input) => {
+    input.addEventListener('change', toggleOtherStudySubject);
+});
+
+function filterZenAlphaTests() {
+    const selectedSubject = document.querySelector('input[name="category"]:checked');
+    const selectedCategory = selectedSubject?.value === 'Other'
+        ? document.getElementById('otherStudySubject').value.trim()
+        : selectedSubject?.value || '';
+    const select = document.getElementById('zenAlphaTest');
+    const options = Array.from(select.options).slice(1);
+    let visibleCount = 0;
+    options.forEach((option) => {
+        const testCategory = (option.dataset.category || '').trim().toLowerCase();
+        const visible = !testCategory || !selectedCategory || testCategory === selectedCategory.toLowerCase();
+        option.hidden = !visible;
+        if (visible) visibleCount += 1;
+    });
+    select.options[0].textContent = visibleCount
+        ? 'Select a Zen Alpha test (optional)'
+        : 'No Zen Alpha tests for your category yet';
+    if (select.selectedOptions[0]?.hidden) {
+        select.value = '';
+        select.dispatchEvent(new Event('change'));
+    }
+}
+
+document.getElementById('otherStudySubject').addEventListener('input', filterZenAlphaTests);
+document.querySelectorAll('input[name="category"]').forEach((input) => {
+    input.addEventListener('change', filterZenAlphaTests);
+});
+toggleOtherStudySubject();
+filterZenAlphaTests();
+toggleStudyTaskFields();
+
 // Toggle task via AJAX
 async function toggleTask(taskId, isHabit, btnEl) {
     const formData = new FormData();
@@ -864,25 +1120,5 @@ document.getElementById('reflectionForm').addEventListener('submit', async funct
 });
 
 // AI Tutor fetch
-async function fetchAiAdvice() {
-    const box = document.getElementById('aiResponseBox');
-    box.innerHTML = '<span class="ui-spinner"></span> Generating study tips...';
-    const formData = new FormData();
-    formData.append('csrf_token', '{{ csrf_token() }}');
-
-    try {
-        const resp = await fetch("{{ url_for('tracker.planner_ai_tutor', plan_id=plan.id) }}", {
-            method: 'POST',
-            body: formData,
-            headers: { 'X-Requested-With': 'XMLHttpRequest' }
-        });
-        const data = await resp.json();
-        if (data.ok) {
-            box.innerHTML = data.response.replace(/\n/g, '<br>');
-        }
-    } catch(err) {
-        box.textContent = "Take a short 5-minute break, review your hardest concept from memory, and log what you learn!";
-    }
-}
 </script>
 {% endblock %}

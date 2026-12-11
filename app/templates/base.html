@@ -198,6 +198,11 @@
                     <i data-lucide="moon" class="dark-icon"></i>
                     <span>Toggle Theme</span>
                 </button>
+                <a href="{{ url_for('auth.profile') }}"
+                   class="sidebar-link {% if request.endpoint == 'auth.profile' %}active{% endif %}">
+                    <i data-lucide="user-round"></i>
+                    <span>My Profile</span>
+                </a>
             </div>
         </nav>
 

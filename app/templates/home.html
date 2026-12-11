@@ -126,11 +126,24 @@
             </div>
 
             <!-- Inline Quick Add Task -->
-            <form action="{{ url_for('tasks.add_task') }}" method="POST" style="display: flex; gap: 8px; margin-bottom: 20px;">
+            <form action="{{ url_for('tasks.add_task') }}" method="POST" style="display: flex; gap: 8px; margin-bottom: 20px; flex-wrap: wrap;">
                 <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
                 <input type="hidden" name="deadline" value="{{ today.isoformat() }}">
-                <input type="text" name="title" placeholder="+ Add a task for today..." required
-                       style="flex: 1; padding: 10px 14px; border-radius: var(--radius-sm); border: 1px solid var(--border-strong); background: var(--surface-sunken); color: var(--text); font-size: 14px; outline: none;">
+                <input type="text" name="title" placeholder="+ Add a task for today (e.g. revise Networking concept)..." required
+                       style="flex: 1; min-width: 200px; padding: 10px 14px; border-radius: var(--radius-sm); border: 1px solid var(--border-strong); background: var(--surface-sunken); color: var(--text); font-size: 14px; outline: none;">
+                <input type="text" name="category" list="homeCategorySuggestions" placeholder="Category (e.g. Networking)"
+                       style="width: 170px; padding: 10px 12px; border-radius: var(--radius-sm); border: 1px solid var(--border-strong); background: var(--surface-sunken); color: var(--text); font-size: 13px; outline: none;">
+                <datalist id="homeCategorySuggestions">
+                    <option value="Networking">
+                    <option value="Computer Networks">
+                    <option value="DSA">
+                    <option value="Operating Systems">
+                    <option value="DBMS">
+                    <option value="Web Development">
+                    <option value="System Design">
+                    <option value="Work">
+                    <option value="Personal">
+                </datalist>
                 <select name="priority" style="padding: 10px 12px; border-radius: var(--radius-sm); border: 1px solid var(--border-strong); background: var(--surface-sunken); color: var(--text); font-size: 13px; outline: none;">
                     <option value="Medium">Medium</option>
                     <option value="High">High</option>

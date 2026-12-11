@@ -238,14 +238,14 @@ def add_task():
     if not title:
         flash('Task title cannot be empty.', 'danger')
         return redirect(url_for('tasks.view_tasks'))
-    
+
     if len(title) > 100:
         flash('Task title must be 100 characters or less.', 'danger')
         return redirect(url_for('tasks.view_tasks'))
 
-    
+
     # DEADLINE PARSING (DATE)
-    
+
     deadline = None
     if deadline_str:
         try:
@@ -254,9 +254,9 @@ def add_task():
             flash('Invalid date format for deadline.', 'danger')
             return redirect(url_for('tasks.view_tasks'))
 
-    
+
     # TIME SLOT PARSING (TIME)
-    
+
     time_slot = None
     if time_str:
         try:
@@ -265,9 +265,9 @@ def add_task():
             flash('Invalid time format.', 'danger')
             return redirect(url_for('tasks.view_tasks'))
 
-    
+
     # COMBINE DATE + TIME
-    
+
     deadline_datetime = None
     if deadline and time_slot:
         deadline_datetime = datetime.combine(deadline, time_slot)
@@ -279,9 +279,9 @@ def add_task():
     # We are NOT storing deadline_datetime yet.
     # This will be used for Google Calendar in next step.
 
-    
+
     # CREATE TASK
-    
+
     task = Task(
         title=title,
         description=description if description else None,
@@ -725,16 +725,16 @@ def archive():
 def delete_task(task_id):
     task = _authorize_task(task_id, 'delete')
 
-    
+
     # DELETE GOOGLE CALENDAR EVENT (IF EXISTS)
     _delete_task_calendar_event(task)
 
-    
+
     # DELETE LOCAL TASK
-    
 
 
-        
+
+
     db.session.delete(task)
     db.session.commit()
 

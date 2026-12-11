@@ -5524,6 +5524,9 @@ input[type="text"].invite-input-field:focus {
     box-shadow: var(--shadow-md);
     z-index: 100;
 }
+.google-status-wrapper .google-dropdown.open {
+    display: block;
+}
 .btn-clear-text {
     padding: 6px 12px;
     font-size: 13px;

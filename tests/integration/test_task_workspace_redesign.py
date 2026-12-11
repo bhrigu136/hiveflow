@@ -12,7 +12,7 @@ Covers:
 """
 import pytest
 from app.extensions import db
-from app.models import Task
+from app.models import Task, User
 from tests.factories import login, make_user, make_org, make_project
 
 
@@ -148,6 +148,50 @@ class TestWorkspaceRedesign:
         assert "2 open" in html
         assert "1 completed" in html
         assert "width:33%" in html
+
+    def test_google_connect_button_shows_when_disconnected(self, client, workspace_world):
+        login(client, "task_user1")
+        response = client.get("/tasks")
+        html = response.get_data(as_text=True)
+        assert response.status_code == 200
+        assert 'href="/google/connect"' in html
+        assert "Connect Google" in html
+
+    def test_google_connection_menu_shows_when_connected(self, app, client, workspace_world):
+        with app.app_context():
+            user = db.session.get(User, workspace_world["u1_id"])
+            user.google_access_token = "access-token"
+            user.google_refresh_token = "refresh-token"
+            db.session.commit()
+
+        login(client, "task_user1")
+        response = client.get("/tasks")
+        html = response.get_data(as_text=True)
+        assert response.status_code == 200
+        assert "Google Connected" in html
+        assert 'action="/google/disconnect"' in html
+        assert "Disconnect Google" in html
+
+    def test_google_disconnect_clears_tokens_and_event_links(self, app, client, workspace_world):
+        with app.app_context():
+            user = db.session.get(User, workspace_world["u1_id"])
+            user.google_access_token = "access-token"
+            user.google_refresh_token = "refresh-token"
+            task = db.session.get(Task, workspace_world["t1_id"])
+            task.google_event_id = "event-123"
+            db.session.commit()
+
+        login(client, "task_user1")
+        response = client.post("/google/disconnect")
+        assert response.status_code == 302
+
+        with app.app_context():
+            user = db.session.get(User, workspace_world["u1_id"])
+            task = db.session.get(Task, workspace_world["t1_id"])
+            assert user.google_access_token is None
+            assert user.google_refresh_token is None
+            assert user.google_token_expiry is None
+            assert task.google_event_id is None
 
     def test_unauthorized_cannot_complete_other_user_task(self, app, client, workspace_world):
         login(client, "task_user2")
