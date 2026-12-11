@@ -157,7 +157,7 @@ def _teams_payload(orgs_with_membership):
     Extracted verbatim from my_calendar.
     """
     teams_data = []
-    for org, m in orgs_with_membership:
+    for org, _m in orgs_with_membership:
         members = OrgMember.query.filter_by(org_id=org.id).all()
         teams_data.append({
             'slug': org.slug,
@@ -198,12 +198,12 @@ def my_calendar():
     first_of_month = date(year, month, 1)
     days_in_month = pycal.monthrange(year, month)[1]
     last_of_month = date(year, month, days_in_month)
-    
+
     cal = pycal.Calendar(firstweekday=6)  # Sunday-first
     weeks_dates = cal.monthdatescalendar(year, month)
     grid_start = weeks_dates[0][0]
     grid_end = weeks_dates[-1][-1]
-    
+
     range_start = datetime.combine(grid_start, time.min)
     range_end = datetime.combine(grid_end, time.max)
 

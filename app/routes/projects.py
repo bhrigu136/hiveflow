@@ -6,6 +6,7 @@ from app.models import OrgMember, Project, Task
 from app.extensions import db
 from app.utils import create_notification
 from app.services.analytics import project_analytics, member_task_breakdown
+from app.services.github import connect_repository
 from app.authz import (require_org_member, require_org_admin,
                        by_slug, by_project, redirect_flash, get_membership)
 
@@ -21,7 +22,8 @@ def create_project(org_slug):
     if request.method == 'POST':
         name = request.form.get('name', '').strip()
         description = request.form.get('description', '').strip()
-        
+        repo_url = request.form.get('repo_url', '').strip()
+
         if not name:
             flash('Project name is required.', 'danger')
             return redirect(url_for('projects.create_project', org_slug=org_slug))
@@ -34,6 +36,10 @@ def create_project(org_slug):
             flash('Project description must be 2000 characters or less.', 'danger')
             return redirect(url_for('projects.create_project', org_slug=org_slug))
 
+        if repo_url and len(repo_url) > 500:
+            flash('Repository URL must be 500 characters or less.', 'danger')
+            return redirect(url_for('projects.create_project', org_slug=org_slug))
+
         new_project = Project(
             name=name,
             description=description,
@@ -42,14 +48,21 @@ def create_project(org_slug):
         )
         db.session.add(new_project)
         db.session.flush() # flush to get new_project.id
-        
 
-        
+        if repo_url:
+            try:
+                connect_repository(new_project, repo_url, current_user.id)
+            except ValueError as exc:
+                db.session.rollback()
+                flash(str(exc), 'danger')
+                return redirect(url_for('projects.create_project', org_slug=org_slug))
+
+
         db.session.commit()
-        
+
         flash(f'Project "{name}" created successfully!', 'success')
         return redirect(url_for('orgs.dashboard', slug=org.slug))
-        
+
     return render_template('projects/create.html', org=org)
 
 @projects_bp.route('/<int:project_id>')
@@ -57,21 +70,21 @@ def create_project(org_slug):
 def dashboard(project_id):
     project = Project.query.get_or_404(project_id)
     org = project.organization
-    
+
     # Verify membership
     membership = get_membership(org.id)
     if not membership:
         flash('You do not have permission to view this project.', 'danger')
         return redirect(url_for('orgs.list_orgs'))
-        
+
     # Get tasks for this project
     tasks = Task.query.filter_by(project_id=project.id).all()
-    
+
     # Separate tasks by status for a Kanban view
     pending_tasks = [t for t in tasks if t.status == 'Pending']
     working_tasks = [t for t in tasks if t.status == 'Working']
     completed_tasks = [t for t in tasks if t.status == 'Completed']
-    
+
     # Get organization members for task assignment
     org_members = OrgMember.query.filter_by(org_id=org.id).all()
 
@@ -100,7 +113,7 @@ def add_task(project_id):
     description = request.form.get('description', '').strip()
     priority = request.form.get('priority', 'Medium')
     assigned_to = request.form.get('assigned_to')
-    
+
     if not title:
         flash('Task title is required.', 'danger')
         return redirect(url_for('projects.dashboard', project_id=project.id))
@@ -139,9 +152,9 @@ def add_task(project_id):
         assigned_to=validated_assigned_to,
         status='Pending'
     )
-    
+
     db.session.add(new_task)
-    
+
 
     if new_task.assigned_to and new_task.assigned_to != current_user.id:
         create_notification(
@@ -149,9 +162,9 @@ def add_task(project_id):
             f"{current_user.name or current_user.username} assigned you a task: {title}",
             url_for('projects.dashboard', project_id=project.id)
         )
-    
+
     db.session.commit()
-    
+
     flash('Task added successfully.', 'success')
     return redirect(url_for('projects.dashboard', project_id=project.id))
 

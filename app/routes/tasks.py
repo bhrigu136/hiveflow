@@ -26,7 +26,11 @@ def _query_personal_tasks(user_id, status_filter, priority_filter, search, selec
     """
     query = Task.query.filter_by(user_id=user_id).filter(Task.project_id.is_(None))
 
-    if status_filter != 'all':
+    if status_filter == 'all':
+        # The main workspace is intentionally focused on open work. Completed
+        # tasks remain available in the archive rather than crowding this view.
+        query = query.filter(Task.status != 'Completed')
+    else:
         query = query.filter_by(status=status_filter)
 
     if priority_filter != 'all':
@@ -62,9 +66,85 @@ def _task_stats(tasks):
     }
 
 
+@tasks_bp.route('/home')
+@login_required
+def home():
+    """Central Home Dashboard for easy access to tasks, study planner, and teams."""
+    today = date.today()
+    # Personal tasks today
+    today_tasks = _query_personal_tasks(current_user.id, 'all', 'all', '', today, today)
+    completed_today = _query_personal_tasks(current_user.id, 'Completed', 'all', '', today, today)
+    stats = _task_stats(today_tasks + completed_today)
+
+    # Active Growth Plan / Study Planner info
+    from app.tracker_models import GrowthPlan, DailyLog
+    active_plan = GrowthPlan.query.filter_by(user_id=current_user.id, is_active=True).order_by(GrowthPlan.created_at.desc()).first()
+    plan_info = None
+    if active_plan:
+        days_elapsed = (today - active_plan.start_date).days + 1
+        active_day_num = max(1, min(days_elapsed, active_plan.duration_days))
+        today_log = DailyLog.query.filter_by(plan_id=active_plan.id, date=today).first()
+        today_log_pct = today_log.completion_pct if today_log else 0
+
+        exam_name = active_plan.config.get('exam_name', 'Target Exam / Goal')
+        exam_date_str = active_plan.config.get('exam_date')
+        days_to_exam = None
+        if exam_date_str:
+            try:
+                exam_dt = datetime.strptime(exam_date_str, '%Y-%m-%d').date()
+                days_to_exam = (exam_dt - today).days
+            except ValueError:
+                pass
+
+        plan_info = {
+            'plan': active_plan,
+            'day_num': active_day_num,
+            'today_pct': today_log_pct,
+            'exam_name': exam_name,
+            'days_to_exam': days_to_exam,
+            'study_tasks_count': len(today_log.study_tasks) if today_log else 0,
+            'today_log': today_log,
+        }
+
+    # Upcoming meetings for user
+    from app.models import Meeting, MeetingAttendee
+    upcoming_meetings = Meeting.query.join(MeetingAttendee).filter(
+        MeetingAttendee.user_id == current_user.id,
+        Meeting.scheduled_for >= datetime.combine(today, time.min)
+    ).order_by(Meeting.scheduled_for.asc()).limit(3).all()
+
+    # User's org count
+    from app.models import OrgMember
+    orgs_count = OrgMember.query.filter_by(user_id=current_user.id).count()
+
+    hour = datetime.now().hour
+    if 5 <= hour < 12:
+        greeting = "Good morning"
+    elif 12 <= hour < 17:
+        greeting = "Good afternoon"
+    else:
+        greeting = "Good evening"
+
+    return render_template(
+        'home.html',
+        today=today,
+        greeting=greeting,
+        today_tasks=today_tasks[:6],
+        stats=stats,
+        plan_info=plan_info,
+        upcoming_meetings=upcoming_meetings,
+        orgs_count=orgs_count,
+    )
+
+
 @tasks_bp.route('/')
+@tasks_bp.route('/tasks')
 @login_required
 def view_tasks():
+    # If navigating to root '/' with no search/filter params, redirect to Home dashboard
+    if request.path == '/' and not request.args:
+        return redirect(url_for('tasks.home'))
+
     status_filter = request.args.get('status', 'all')
     priority_filter = request.args.get('priority', 'all')
     search = request.args.get('q', '').strip()
@@ -88,8 +168,13 @@ def view_tasks():
     tasks = _query_personal_tasks(
         current_user.id, status_filter, priority_filter, search, selected_date, today)
 
-    # Stats for the dashboard summary — based on the currently visible task set
-    stats = _task_stats(tasks)
+    # Stats for the workspace summary — include completed tasks in scope so progress is accurate
+    if status_filter == 'all':
+        completed_tasks = _query_personal_tasks(
+            current_user.id, 'Completed', priority_filter, search, selected_date, today)
+        stats = _task_stats(tasks + completed_tasks)
+    else:
+        stats = _task_stats(tasks)
 
     # Build prev/next dates and a friendly label for the day-navigation bar
     prev_date = (selected_date - timedelta(days=1)).isoformat() if selected_date else None
@@ -146,20 +231,21 @@ def add_task():
     title = request.form.get('title', '').strip()
     description = request.form.get('description', '').strip()
     priority = request.form.get('priority', 'Medium')
+    category = request.form.get('category', '').strip()
     deadline_str = request.form.get('deadline', '').strip()
     time_str = request.form.get('time_slot', '').strip()
 
     if not title:
         flash('Task title cannot be empty.', 'danger')
         return redirect(url_for('tasks.view_tasks'))
-    
+
     if len(title) > 100:
         flash('Task title must be 100 characters or less.', 'danger')
         return redirect(url_for('tasks.view_tasks'))
 
-    
+
     # DEADLINE PARSING (DATE)
-    
+
     deadline = None
     if deadline_str:
         try:
@@ -168,9 +254,9 @@ def add_task():
             flash('Invalid date format for deadline.', 'danger')
             return redirect(url_for('tasks.view_tasks'))
 
-    
+
     # TIME SLOT PARSING (TIME)
-    
+
     time_slot = None
     if time_str:
         try:
@@ -179,9 +265,9 @@ def add_task():
             flash('Invalid time format.', 'danger')
             return redirect(url_for('tasks.view_tasks'))
 
-    
+
     # COMBINE DATE + TIME
-    
+
     deadline_datetime = None
     if deadline and time_slot:
         deadline_datetime = datetime.combine(deadline, time_slot)
@@ -193,13 +279,14 @@ def add_task():
     # We are NOT storing deadline_datetime yet.
     # This will be used for Google Calendar in next step.
 
-    
+
     # CREATE TASK
-    
+
     task = Task(
         title=title,
         description=description if description else None,
         priority=priority,
+        category=category[:50] or None,
         deadline=deadline,
         time_slot=time_slot,
         user_id=current_user.id
@@ -431,6 +518,7 @@ def edit_task(task_id):
     title = request.form.get('title', '').strip()
     description = request.form.get('description', '').strip()
     priority = request.form.get('priority', 'Medium')
+    category = request.form.get('category', '').strip()
     deadline_str = request.form.get('deadline', '').strip()
     time_str = request.form.get('time_slot', '').strip()
     status = request.form.get('status', '').strip()
@@ -506,6 +594,7 @@ def edit_task(task_id):
     task.title = title
     task.description = description if description else None
     task.priority = priority
+    task.category = category[:50] or None
     task.deadline = deadline
     task.time_slot = time_slot
 
@@ -578,6 +667,57 @@ def toggle_status(task_id):
     return redirect(next_url or url_for('tasks.view_tasks'))
 
 
+@tasks_bp.route('/complete/<int:task_id>', methods=['POST'])
+@login_required
+def mark_complete(task_id):
+    task = _authorize_task(task_id, 'status')
+    _set_status(task, 'Completed')
+    db.session.commit()
+    return redirect(request.form.get('next') or url_for('tasks.view_tasks'))
+
+
+@tasks_bp.route('/complete-all', methods=['POST'])
+@login_required
+def complete_all():
+    """Complete all open personal tasks without touching project work."""
+    tasks = Task.query.filter_by(user_id=current_user.id).filter(
+        Task.project_id.is_(None), Task.status != 'Completed'
+    ).all()
+    for task in tasks:
+        _set_status(task, 'Completed')
+    db.session.commit()
+    flash(f'Marked {len(tasks)} task(s) complete.', 'success')
+    return redirect(url_for('tasks.view_tasks'))
+
+
+@tasks_bp.route('/clear-completed', methods=['POST'])
+@login_required
+def clear_completed():
+    """Remove only completed personal tasks; project tasks are never deleted."""
+    removed = Task.query.filter_by(user_id=current_user.id, status='Completed').filter(
+        Task.project_id.is_(None)
+    ).delete(synchronize_session=False)
+    db.session.commit()
+    flash(f'Cleared {removed} completed task(s).', 'info')
+    return redirect(url_for('tasks.archive'))
+
+
+@tasks_bp.route('/archive')
+@login_required
+def archive():
+    """Completed personal tasks, grouped by their completion day."""
+    completed_tasks = Task.query.filter_by(
+        user_id=current_user.id, status='Completed'
+    ).filter(Task.project_id.is_(None)).order_by(
+        Task.completed_at.desc(), Task.created_at.desc()
+    ).all()
+    groups = {}
+    for task in completed_tasks:
+        completed_on = (task.completed_at or task.created_at).date()
+        groups.setdefault(completed_on, []).append(task)
+    return render_template('archive.html', archive_groups=groups)
+
+
 # DELETE TASK
 
 @tasks_bp.route('/delete/<int:task_id>', methods=['POST'])
@@ -585,16 +725,16 @@ def toggle_status(task_id):
 def delete_task(task_id):
     task = _authorize_task(task_id, 'delete')
 
-    
+
     # DELETE GOOGLE CALENDAR EVENT (IF EXISTS)
     _delete_task_calendar_event(task)
 
-    
+
     # DELETE LOCAL TASK
-    
 
 
-        
+
+
     db.session.delete(task)
     db.session.commit()
 

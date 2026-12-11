@@ -41,9 +41,13 @@
            class="{% if ep == 'tracker.dashboard' %}active{% endif %}">
             <i data-lucide="layout-dashboard" style="width:15px;height:15px;"></i> Dashboard
         </a>
+        <a href="{{ url_for('tracker.planner', plan_id=plan.id) }}"
+           class="{% if ep == 'tracker.planner' %}active{% endif %}">
+            <i data-lucide="calendar" style="width:15px;height:15px;"></i> Study Planner
+        </a>
         <a href="{{ url_for('tracker.daily', plan_id=plan.id) }}"
            class="{% if ep == 'tracker.daily' %}active{% endif %}">
-            <i data-lucide="calendar-check" style="width:15px;height:15px;"></i> Daily
+            <i data-lucide="calendar-check" style="width:15px;height:15px;"></i> Daily Grid
         </a>
         {% set modules = plan.modules %}
         {% if 'topics' in modules %}

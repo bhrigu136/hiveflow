@@ -28,7 +28,7 @@ def create_discussion(project_id):
 
     title = request.form.get('title', '').strip()
     content = request.form.get('content', '').strip()
-    
+
     if not title or not content:
         flash("Title and content are required.", 'danger')
         return redirect(url_for('discussions.list_discussions', project_id=project.id))
@@ -48,9 +48,9 @@ def create_discussion(project_id):
         created_by=current_user.id
     )
     db.session.add(new_discussion)
-    
 
-    
+
+
     # Notify all other org members
     notify_org_members(
         project.org_id,
@@ -60,7 +60,7 @@ def create_discussion(project_id):
     )
 
     db.session.commit()
-    
+
     flash("Discussion created successfully.", 'success')
     return redirect(url_for('discussions.view_discussion', discussion_id=new_discussion.id))
 
@@ -133,7 +133,7 @@ def add_discussion_comment(discussion_id):
 @login_required
 def add_task_comment(task_id):
     task = Task.query.get_or_404(task_id)
-    
+
     # Check access. If it's a team task, check org. If personal, check user_id.
     if task.project_id:
         if not check_project_access(task.project):
@@ -143,7 +143,7 @@ def add_task_comment(task_id):
         if task.user_id != current_user.id:
             flash("Access denied.", 'danger')
             return redirect(url_for('tasks.view_tasks'))
-            
+
     content = request.form.get('content', '').strip()
     if not content:
         flash("Comment cannot be empty.", 'danger')
@@ -156,18 +156,18 @@ def add_task_comment(task_id):
             created_by=current_user.id
         )
         db.session.add(comment)
-        
+
         if task.project_id:
 
-            
+
             notified_users = set()
             if task.assigned_to and task.assigned_to != current_user.id:
                 create_notification(task.assigned_to, f"{current_user.name or current_user.username} commented on your assigned task: {task.title}", url_for('projects.dashboard', project_id=task.project_id))
                 notified_users.add(task.assigned_to)
-                
+
             if task.created_by and task.created_by != current_user.id and task.created_by not in notified_users:
                 create_notification(task.created_by, f"{current_user.name or current_user.username} commented on a task you created: {task.title}", url_for('projects.dashboard', project_id=task.project_id))
-            
+
         db.session.commit()
 
         # Trigger WebSocket event if part of a project
@@ -178,7 +178,7 @@ def add_task_comment(task_id):
                 {'task_id': task.id, 'comment': _comment_to_dict(comment)},
                 failure_desc=f"new-task-comment broadcast failed for task {task.id}",
             )
-        
+
     # Redirect back to wherever we came from
     next_url = request.form.get('next')
     return redirect(next_url or request.referrer or url_for('tasks.view_tasks'))

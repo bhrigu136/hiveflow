@@ -59,12 +59,19 @@ If you're setting up locally right now, see [Setting up locally](#setting-up-loc
 - **Revision history.** Every save snapshots the previous version; the last 50 are kept.
 - **Search.** Real full-text search on Postgres, with a simpler substring fallback on SQLite.
 
-### Growth plans
+### Growth plans & Study Planner
 
-- **A personal tracker.** Build a multi-week plan with daily logs, checkboxes, custom metrics, weekly targets, and goals. Track streaks and completion percentages.
-- **Templates.** Ships with a 90-day career-prep template (DSA/SQL topics, job applications, interview records, a skills matrix) plus a blank plan.
-
-> **Known limitation:** the blank plan is currently much thinner than the career one — it only enables the weekly and goals sections. Making plans fully user-definable for any kind of growth is planned work, not a finished feature. See [roadmap task C5](docs/internal/REFACTORING_ROADMAP.md).
+- **Home Dashboard (`/home`).** Central command center featuring KPI cards (tasks due today, completion rate, active study goals, upcoming team meetings), quick task creation with custom categories and datalists, and active growth plan preview.
+- **Categorized Sidebar.** Modern sidebar cleanly organized into `LEARNING` (Home, Study Planner, My Tasks, Growth Plans, Calendar) and `ENGAGE` (Organizations, Projects, Discussions, Meetings, Docs) sections with live indicator dots and inline theme switcher.
+- **Interactive Study Planner (`/tracker/<id>/planner`).** Full ZenAlpha-inspired daily study planner:
+  - **Month calendar & day selector:** Visual grid of the active month with activity indicators and quick-day navigation.
+  - **Daily study task checklist:** Add tasks with customizable subjects (pre-loaded with Core CS / GATE topics plus user-typed custom subjects like "Networking" that auto-persist for your plan), start time, duration, question targets (PYQ/Questions/DPP), link attachments, and test references.
+  - **Daily reflection prompts:** Log what you learned today, what was difficult, and what to improve tomorrow.
+  - **Target countdown:** Set milestone or exam target date with live days-remaining counter.
+  - **Copy yesterday:** One-click task rollover from the previous day.
+  - **AI Study Tutor:** Instant personalized revision strategies, active recall tips, and spaced repetition guidance.
+- **Personal tracker.** Build a multi-week plan with daily logs, checkboxes, custom metrics, weekly targets, and goals. Track streaks and completion percentages.
+- **Templates.** Ships with a 90-day career-prep template (DSA/SQL topics, job applications, interview records, a skills matrix) plus custom plans.
 
 ---
 

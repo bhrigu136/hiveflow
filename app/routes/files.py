@@ -98,7 +98,7 @@ def sign_upload():
 
     try:
         import requests
-        
+
         # Format a unique file path: uploads/project_<id>/user_<id>/timestamp_<filename>
         timestamp = int(datetime.now(timezone.utc).timestamp())
         if project_id:
@@ -119,7 +119,7 @@ def sign_upload():
         response = requests.post(endpoint, headers=headers, json={})
         response.raise_for_status()
         data = response.json()
-        
+
         upload_url = data.get('url')
         if upload_url and upload_url.startswith('/'):
             upload_url = f"{supabase_url}/storage/v1{upload_url}"
@@ -142,7 +142,7 @@ def register_file():
     file_url = data.get('file_url')
     file_size = data.get('file_size')
     mime_type = data.get('mime_type')
-    
+
     project_id = data.get('project_id')
     task_id = data.get('task_id')
     discussion_id = data.get('discussion_id')

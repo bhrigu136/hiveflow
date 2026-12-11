@@ -1,0 +1,271 @@
+{% extends "base.html" %}
+{% from 'components/ui.html' import button, empty_state %}
+{% block title %}GitHub - {{ project.name }} - HiveFlow{% endblock %}
+
+{% block content %}
+<nav class="kb-breadcrumb">
+    <a href="{{ url_for('orgs.list_orgs') }}">Teams</a> <span>/</span>
+    <a href="{{ url_for('orgs.dashboard', slug=org.slug) }}">{{ org.name }}</a> <span>/</span>
+    <a href="{{ url_for('projects.dashboard', project_id=project.id) }}">{{ project.name }}</a> <span>/</span>
+    <strong>GitHub</strong>
+</nav>
+
+<div class="ui-page-header">
+    <div>
+        <h1>GitHub</h1>
+        <p class="ui-page-subtitle">Repository status, commits, pull requests, and contributor mapping for {{ project.name }}.</p>
+    </div>
+    <div class="ui-page-header-actions">
+        {{ button('Project board', variant='secondary', size='sm', icon='layout', href=url_for('projects.dashboard', project_id=project.id)) }}
+        {% if repo and can_manage %}
+        <form method="POST" action="{{ url_for('github.sync', project_id=project.id) }}" style="margin:0;">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+            <button type="submit" class="ui-btn ui-btn--primary ui-btn--sm"><i data-lucide="refresh-cw"></i> Sync now</button>
+        </form>
+        {% endif %}
+    </div>
+</div>
+
+{% if not repo %}
+<div class="gh-empty">
+    {% call empty_state('git-branch', 'No repository connected', 'Connect a GitHub repository to start tracing commits, branches, pull requests, and contributors.') %}
+    {% if can_manage %}
+    <form method="POST" action="{{ url_for('github.connect', project_id=project.id) }}" class="gh-connect-form">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+        <input class="ui-input" type="url" name="repo_url" placeholder="https://github.com/owner/repo" required>
+        <input class="ui-input" type="text" name="installation_id" placeholder="Installation ID (optional)">
+        <button type="submit" class="ui-btn ui-btn--primary"><i data-lucide="link"></i> Connect repository</button>
+    </form>
+    {% endif %}
+    {% endcall %}
+</div>
+{% else %}
+<div class="gh-layout">
+    <section class="gh-main">
+        <div class="gh-kpis">
+            <div class="gh-kpi"><span>Status</span><strong class="gh-status gh-status--{{ status.status }}">{{ status.status|title }}</strong></div>
+            <div class="gh-kpi"><span>Branches</span><strong>{{ status.branch_count }}</strong></div>
+            <div class="gh-kpi"><span>Open PRs</span><strong>{{ status.open_prs }}</strong></div>
+            <div class="gh-kpi"><span>Merged PRs</span><strong>{{ status.merged_prs }}</strong></div>
+        </div>
+
+        <div class="gh-panel">
+            <div class="gh-panel-head">
+                <div>
+                    <h2>{{ repo.full_name() }}</h2>
+                    <a href="{{ repo.repo_url }}" target="_blank" rel="noopener">{{ repo.repo_url }}</a>
+                </div>
+                {% if can_manage %}
+                <form method="POST" action="{{ url_for('github.disconnect', project_id=project.id) }}" data-confirm="Disconnect this repository from the project?" style="margin:0;">
+                    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                    <button type="submit" class="ui-btn ui-btn--ghost ui-btn--sm"><i data-lucide="unlink"></i> Disconnect</button>
+                </form>
+                {% endif %}
+            </div>
+            {% if status.error %}<div class="gh-error">{{ status.error }}</div>{% endif %}
+            <div class="gh-meta">
+                <span><i data-lucide="git-branch"></i> Default: {{ status.default_branch or 'unknown' }}</span>
+                <span><i data-lucide="clock"></i> Last sync: {{ repo.last_synced_at.strftime('%b %d, %Y %I:%M %p') if repo.last_synced_at else 'Not synced yet' }}</span>
+                {% if status.latest_commit %}<span><i data-lucide="git-commit-horizontal"></i> Latest: {{ status.latest_commit.short_sha }}</span>{% endif %}
+            </div>
+        </div>
+
+        <div class="gh-panel gh-panel--graph">
+            <div class="gh-panel-head"><h2>Commit graph</h2><span>{{ recent_commits|length }} recent commits</span></div>
+            <div id="gitGraph" class="gh-graph"></div>
+        </div>
+
+        <div class="gh-grid">
+            <div class="gh-panel gh-panel--list">
+                <div class="gh-panel-head"><h2>Recent commits</h2></div>
+                <div class="gh-list">
+                    {% for commit in recent_commits %}
+                    <a class="gh-row" href="{{ commit.html_url or '#' }}" target="_blank" rel="noopener">
+                        <span class="gh-dot"></span>
+                        <div>
+                            <strong>{{ commit.message.split('\n')[0] if commit.message else commit.sha[:7] }}</strong>
+                            <small>{{ commit.author_login or commit.author_name or 'Unknown' }} · {{ commit.branch or 'branch unknown' }}</small>
+                        </div>
+                        <code>{{ commit.sha[:7] }}</code>
+                    </a>
+                    {% else %}
+                    <div class="gh-muted">No commits synced yet.</div>
+                    {% endfor %}
+                </div>
+            </div>
+
+            <div class="gh-panel gh-panel--list">
+                <div class="gh-panel-head"><h2>Pull requests</h2></div>
+                <div class="gh-list">
+                    {% for pr in recent_prs %}
+                    <a class="gh-row" href="{{ pr.html_url or '#' }}" target="_blank" rel="noopener">
+                        <span class="gh-pr-state gh-pr-state--{{ pr.state }}"></span>
+                        <div>
+                            <strong>#{{ pr.number }} {{ pr.title }}</strong>
+                            <small>{{ pr.author_login or 'Unknown' }} · {{ pr.head_branch or '?' }} into {{ pr.base_branch or '?' }}</small>
+                        </div>
+                    </a>
+                    {% else %}
+                    <div class="gh-muted">No pull requests synced yet.</div>
+                    {% endfor %}
+                </div>
+            </div>
+        </div>
+    </section>
+
+    <aside class="gh-side">
+        {% if can_manage %}
+        <div class="gh-panel">
+            <div class="gh-panel-head"><h2>Change repository</h2></div>
+            <form method="POST" action="{{ url_for('github.connect', project_id=project.id) }}" class="gh-stack">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                <input class="ui-input" type="url" name="repo_url" value="{{ repo.repo_url }}" required>
+                <input class="ui-input" type="text" name="installation_id" value="{{ repo.installation_id or '' }}" placeholder="Installation ID (optional)">
+                <button type="submit" class="ui-btn ui-btn--secondary ui-btn--block"><i data-lucide="save"></i> Save repository</button>
+            </form>
+        </div>
+        {% endif %}
+
+        <div class="gh-panel gh-panel--contributors">
+            <div class="gh-panel-head"><h2>Contributors</h2></div>
+            <div class="gh-list">
+                {% for c in contributors %}
+                <div class="gh-contrib">
+                    <div>
+                        <strong>{{ c.name }}</strong>
+                        <small>{{ c.commit_count }} commits{% if c.github_login %} · @{{ c.github_login }}{% endif %}</small>
+                        {% if c.mapped_user %}<em>Mapped to {{ c.mapped_user.name }}</em>{% endif %}
+                    </div>
+                    {% if can_manage %}
+                    <form method="POST" action="{{ url_for('github.map_project_contributor', project_id=project.id) }}">
+                        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                        <input type="hidden" name="github_login" value="{{ c.github_login or '' }}">
+                        <input type="hidden" name="github_email" value="{{ c.github_email or '' }}">
+                        <select class="ui-select" name="user_id" required>
+                            <option value="">Map to</option>
+                            {% for member in org_members %}
+                            <option value="{{ member.user.id }}" {% if c.mapped_user and c.mapped_user.id == member.user.id %}selected{% endif %}>{{ member.user.name or member.user.username }}</option>
+                            {% endfor %}
+                        </select>
+                        <button class="ui-icon-btn ui-icon-btn--sm" type="submit" title="Save mapping"><i data-lucide="check"></i></button>
+                    </form>
+                    {% endif %}
+                </div>
+                {% else %}
+                <div class="gh-muted">No contributor data yet.</div>
+                {% endfor %}
+            </div>
+        </div>
+
+        <div class="gh-panel gh-panel--log">
+            <div class="gh-panel-head"><h2>Sync log</h2></div>
+            <div class="gh-list">
+                {% for event in sync_events %}
+                <div class="gh-event">
+                    <strong>{{ event.event_type }}</strong>
+                    <small>{{ event.status }} · {{ event.created_at.strftime('%b %d, %I:%M %p') }}</small>
+                    {% if event.message %}<span>{{ event.message }}</span>{% endif %}
+                </div>
+                {% else %}
+                <div class="gh-muted">No sync events yet.</div>
+                {% endfor %}
+            </div>
+        </div>
+    </aside>
+</div>
+
+<script>
+(function () {
+    var root = document.getElementById('gitGraph');
+    if (!root) return;
+    fetch('{{ url_for("github.api_graph", project_id=project.id) }}', { credentials: 'same-origin' })
+        .then(function (r) { return r.json(); })
+        .then(function (data) {
+            if (!data.commits || !data.commits.length) {
+                root.innerHTML = '<div class="gh-muted">No commit graph data yet.</div>';
+                return;
+            }
+            var branches = data.branches.length ? data.branches : ['main'];
+            root.style.setProperty('--branch-count', branches.length);
+            var html = '<div class="gh-graph-head">' + branches.map(function (b) {
+                return '<span>' + b + '</span>';
+            }).join('') + '</div>';
+            html += data.commits.slice(0, 40).map(function (c) {
+                var idx = Math.max(0, branches.indexOf(c.branch));
+                return '<div class="gh-graph-row" style="--lane:' + idx + '">' +
+                    '<span class="gh-graph-node"></span>' +
+                    '<div class="gh-graph-card"><strong>' + escapeHtml(c.message ? c.message.split("\\n")[0] : c.short_sha) +
+                    '</strong><small>' + escapeHtml(c.short_sha + ' · ' + (c.author_login || c.author_name || 'Unknown')) + '</small></div>' +
+                    '</div>';
+            }).join('');
+            root.innerHTML = html;
+        })
+        .catch(function () { root.innerHTML = '<div class="gh-muted">Could not load graph data.</div>'; });
+
+    function escapeHtml(value) {
+        return String(value).replace(/[&<>"']/g, function (ch) {
+            return ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#039;' })[ch];
+        });
+    }
+})();
+</script>
+{% endif %}
+
+<style>
+.kb-breadcrumb { font-size:var(--fs-sm); color:var(--text-muted); margin-bottom:var(--space-4); }
+.kb-breadcrumb a { color:var(--text-muted); text-decoration:none; }
+.kb-breadcrumb strong { color:var(--text); }
+.kb-breadcrumb span { margin:0 6px; opacity:0.5; }
+.gh-empty { max-width:720px; margin:32px auto; }
+.gh-connect-form { display:grid; grid-template-columns:1.3fr 1fr auto; gap:var(--space-3); margin-top:var(--space-4); }
+.gh-layout { display:grid; grid-template-columns:minmax(0,1fr) 360px; gap:var(--space-4); align-items:start; }
+.gh-main, .gh-side, .gh-stack, .gh-list { display:flex; flex-direction:column; gap:var(--space-3); }
+.gh-side { position:sticky; top:var(--space-4); align-self:start; max-height:calc(100vh - 120px); overflow:visible; }
+.gh-kpis { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:var(--space-3); }
+.gh-kpi, .gh-panel { background:var(--surface); border:1px solid var(--border); border-radius:var(--radius); box-shadow:var(--shadow-sm); }
+.gh-kpi { padding:var(--space-4); }
+.gh-kpi span, .gh-panel-head span, .gh-meta, .gh-row small, .gh-contrib small, .gh-event small { color:var(--text-muted); font-size:var(--fs-xs); }
+.gh-kpi strong { display:block; margin-top:6px; font-size:var(--fs-xl); color:var(--text); }
+.gh-panel { padding:var(--space-4); min-height:0; overflow:hidden; }
+.gh-panel-head { display:flex; justify-content:space-between; gap:var(--space-3); align-items:flex-start; margin-bottom:var(--space-3); }
+.gh-panel-head h2 { margin:0; font-size:var(--fs-lg); color:var(--text); }
+.gh-panel-head a { color:var(--accent); font-size:var(--fs-sm); text-decoration:none; }
+.gh-meta { display:flex; flex-wrap:wrap; gap:var(--space-3); }
+.gh-meta span { display:inline-flex; align-items:center; gap:6px; }
+.gh-meta i { width:14px; height:14px; }
+.gh-error { background:#fee2e2; color:#991b1b; border:1px solid #fecaca; border-radius:var(--radius-sm); padding:10px 12px; margin-bottom:var(--space-3); font-size:var(--fs-sm); }
+.gh-grid { display:grid; grid-template-columns:1fr 1fr; gap:var(--space-4); }
+.gh-panel--list .gh-list { max-height:340px; overflow-y:auto; padding-right:2px; }
+.gh-panel--contributors .gh-list { max-height:300px; overflow-y:auto; padding-right:2px; }
+.gh-panel--log .gh-list { max-height:170px; overflow-y:auto; padding-right:2px; }
+.gh-row { display:grid; grid-template-columns:auto minmax(0,1fr) auto; gap:var(--space-3); align-items:center; color:var(--text); text-decoration:none; padding:10px; border:1px solid var(--border); border-radius:var(--radius-sm); }
+.gh-row strong, .gh-contrib strong { display:block; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; font-size:var(--fs-sm); color:var(--text); }
+.gh-row code { color:var(--text-muted); font-size:var(--fs-xs); }
+.gh-dot, .gh-pr-state { width:10px; height:10px; border-radius:50%; background:var(--accent); }
+.gh-pr-state--closed { background:#ef4444; }
+.gh-pr-state--open { background:#22c55e; }
+.gh-muted { color:var(--text-muted); font-size:var(--fs-sm); padding:12px; text-align:center; }
+.gh-status--failed { color:#dc2626 !important; }
+.gh-status--connected { color:#16a34a !important; }
+.gh-contrib { display:flex; flex-direction:column; gap:8px; padding:12px; border:1px solid var(--border); border-radius:var(--radius-sm); }
+.gh-contrib em { display:block; color:var(--accent); font-size:var(--fs-xs); font-style:normal; margin-top:3px; }
+.gh-contrib form { display:flex; gap:6px; align-items:center; }
+.gh-event { display:flex; flex-direction:column; gap:3px; padding:10px; border-left:3px solid var(--border-strong); background:var(--surface-sunken); border-radius:var(--radius-sm); }
+.gh-event span { color:var(--text-secondary); font-size:var(--fs-xs); }
+.gh-graph { max-height:520px; overflow:auto; padding:6px 0; border:1px solid var(--border); border-radius:var(--radius-sm); background:var(--surface-sunken); }
+.gh-graph-head { display:grid; grid-template-columns:repeat(var(--branch-count), minmax(110px,1fr)); gap:8px; color:var(--text-muted); font-size:var(--fs-xs); margin-bottom:8px; min-width:420px; }
+.gh-graph-row { position:relative; display:grid; grid-template-columns:repeat(var(--branch-count), minmax(110px,1fr)); min-width:420px; min-height:58px; }
+.gh-graph-row:before { content:""; grid-column:calc(var(--lane) + 1); justify-self:center; width:2px; background:var(--border-strong); height:100%; }
+.gh-graph-node { grid-column:calc(var(--lane) + 1); justify-self:center; align-self:start; width:13px; height:13px; margin-top:12px; border-radius:50%; background:var(--accent); box-shadow:0 0 0 4px var(--surface); z-index:1; }
+.gh-graph-card { grid-column:1 / -1; margin-left:calc((100% / var(--branch-count)) * var(--lane) + 28px); margin-right:8px; border:1px solid var(--border); border-radius:var(--radius-sm); padding:8px 10px; background:var(--surface); }
+.gh-graph-card strong, .gh-graph-card small { display:block; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.gh-graph-card strong { color:var(--text); font-size:var(--fs-sm); }
+.gh-graph-card small { color:var(--text-muted); font-size:var(--fs-xs); margin-top:2px; }
+.gh-list::-webkit-scrollbar, .gh-graph::-webkit-scrollbar { width:8px; height:8px; }
+.gh-list::-webkit-scrollbar-thumb, .gh-graph::-webkit-scrollbar-thumb { background:var(--border-strong); border-radius:999px; }
+.gh-list::-webkit-scrollbar-track, .gh-graph::-webkit-scrollbar-track { background:transparent; }
+@media (max-width: 1050px) { .gh-layout, .gh-grid { grid-template-columns:1fr; } .gh-side { order:2; position:static; max-height:none; overflow:visible; padding-right:0; } }
+@media (max-height: 820px) { .gh-side { position:static; max-height:none; } }
+@media (max-width: 720px) { .gh-kpis, .gh-connect-form { grid-template-columns:1fr; } }
+</style>
+{% endblock %}

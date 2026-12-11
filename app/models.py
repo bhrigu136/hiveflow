@@ -8,7 +8,7 @@ import json
 
 @login_manager.user_loader
 def load_user(user_id):
-    return User.query.get(int(user_id))
+    return db.session.get(User, int(user_id))
 
 class User(UserMixin, db.Model):
     id = db.Column(db.Integer, primary_key=True)
@@ -65,6 +65,7 @@ class Task(db.Model):
     status = db.Column(db.String(20), default="Pending", index=True)
 
     priority = db.Column(db.String(20), default="Medium", index=True)
+    category = db.Column(db.String(50), nullable=True, index=True)
     deadline = db.Column(db.Date, nullable=True)
     time_slot = db.Column(db.Time, nullable=True)
 
@@ -110,6 +111,124 @@ class Project(db.Model):
 
     def __repr__(self):
         return f"<Project {self.name} in Org {self.org_id}>"
+
+
+class ProjectRepository(db.Model):
+    id = db.Column(db.Integer, primary_key=True)
+    project_id = db.Column(db.Integer, db.ForeignKey('project.id'), nullable=False,
+                           unique=True, index=True)
+    provider = db.Column(db.String(20), default='github', nullable=False)
+    github_owner = db.Column(db.String(120), nullable=False, index=True)
+    github_repo = db.Column(db.String(120), nullable=False, index=True)
+    repo_url = db.Column(db.String(500), nullable=False)
+    default_branch = db.Column(db.String(120), nullable=True)
+    installation_id = db.Column(db.String(80), nullable=True, index=True)
+    sync_status = db.Column(db.String(20), default='connected', nullable=False, index=True)
+    sync_error = db.Column(db.Text, nullable=True)
+    last_synced_at = db.Column(db.DateTime, nullable=True, index=True)
+    created_by = db.Column(db.Integer, db.ForeignKey('user.id'), nullable=False)
+    created_at = db.Column(db.DateTime, default=lambda: datetime.now(timezone.utc))
+    updated_at = db.Column(db.DateTime, default=lambda: datetime.now(timezone.utc),
+                           onupdate=lambda: datetime.now(timezone.utc))
+
+    project = db.relationship('Project', backref=db.backref('repository', uselist=False,
+                                                            cascade='all, delete-orphan'))
+    creator = db.relationship('User', foreign_keys=[created_by])
+
+    def full_name(self):
+        return f"{self.github_owner}/{self.github_repo}"
+
+
+class GitCommit(db.Model):
+    id = db.Column(db.Integer, primary_key=True)
+    repository_id = db.Column(db.Integer, db.ForeignKey('project_repository.id'),
+                              nullable=False, index=True)
+    sha = db.Column(db.String(40), nullable=False, index=True)
+    branch = db.Column(db.String(120), nullable=True, index=True)
+    message = db.Column(db.Text, nullable=True)
+    author_name = db.Column(db.String(200), nullable=True)
+    author_email = db.Column(db.String(255), nullable=True, index=True)
+    author_login = db.Column(db.String(120), nullable=True, index=True)
+    committed_at = db.Column(db.DateTime, nullable=True, index=True)
+    parent_shas = db.Column(db.Text, nullable=True)
+    html_url = db.Column(db.String(500), nullable=True)
+    created_at = db.Column(db.DateTime, default=lambda: datetime.now(timezone.utc))
+
+    repository = db.relationship('ProjectRepository',
+                                 backref=db.backref('commits', lazy='dynamic',
+                                                    cascade='all, delete-orphan'))
+
+    __table_args__ = (
+        db.UniqueConstraint('repository_id', 'sha', 'branch',
+                            name='uq_git_commit_repo_sha_branch'),
+    )
+
+    def parent_list(self):
+        try:
+            return json.loads(self.parent_shas or '[]')
+        except (TypeError, ValueError):
+            return []
+
+
+class GitPullRequest(db.Model):
+    id = db.Column(db.Integer, primary_key=True)
+    repository_id = db.Column(db.Integer, db.ForeignKey('project_repository.id'),
+                              nullable=False, index=True)
+    number = db.Column(db.Integer, nullable=False)
+    title = db.Column(db.String(300), nullable=False)
+    state = db.Column(db.String(30), nullable=False, index=True)
+    author_login = db.Column(db.String(120), nullable=True, index=True)
+    head_branch = db.Column(db.String(120), nullable=True)
+    base_branch = db.Column(db.String(120), nullable=True)
+    html_url = db.Column(db.String(500), nullable=True)
+    opened_at = db.Column(db.DateTime, nullable=True, index=True)
+    merged_at = db.Column(db.DateTime, nullable=True, index=True)
+    updated_at = db.Column(db.DateTime, nullable=True, index=True)
+
+    repository = db.relationship('ProjectRepository',
+                                 backref=db.backref('pull_requests', lazy='dynamic',
+                                                    cascade='all, delete-orphan'))
+
+    __table_args__ = (
+        db.UniqueConstraint('repository_id', 'number', name='uq_git_pr_repo_number'),
+    )
+
+
+class GitContributorMap(db.Model):
+    id = db.Column(db.Integer, primary_key=True)
+    repository_id = db.Column(db.Integer, db.ForeignKey('project_repository.id'),
+                              nullable=False, index=True)
+    github_login = db.Column(db.String(120), nullable=True, index=True)
+    github_email = db.Column(db.String(255), nullable=True, index=True)
+    user_id = db.Column(db.Integer, db.ForeignKey('user.id'), nullable=False, index=True)
+    created_by = db.Column(db.Integer, db.ForeignKey('user.id'), nullable=False)
+    created_at = db.Column(db.DateTime, default=lambda: datetime.now(timezone.utc))
+
+    repository = db.relationship('ProjectRepository',
+                                 backref=db.backref('contributor_maps', lazy='dynamic',
+                                                    cascade='all, delete-orphan'))
+    user = db.relationship('User', foreign_keys=[user_id])
+    mapper = db.relationship('User', foreign_keys=[created_by])
+
+    __table_args__ = (
+        db.UniqueConstraint('repository_id', 'github_login', name='uq_git_map_repo_login'),
+        db.UniqueConstraint('repository_id', 'github_email', name='uq_git_map_repo_email'),
+    )
+
+
+class GitSyncEvent(db.Model):
+    id = db.Column(db.Integer, primary_key=True)
+    repository_id = db.Column(db.Integer, db.ForeignKey('project_repository.id'),
+                              nullable=False, index=True)
+    event_type = db.Column(db.String(80), nullable=False, index=True)
+    status = db.Column(db.String(20), nullable=False, index=True)
+    message = db.Column(db.Text, nullable=True)
+    created_at = db.Column(db.DateTime, default=lambda: datetime.now(timezone.utc),
+                           index=True)
+
+    repository = db.relationship('ProjectRepository',
+                                 backref=db.backref('sync_events', lazy='dynamic',
+                                                    cascade='all, delete-orphan'))
 
 class Organization(db.Model):
     id = db.Column(db.Integer, primary_key=True)
@@ -463,4 +582,3 @@ class DocumentRevision(db.Model):
 
     def __repr__(self):
         return f"<DocumentRevision doc={self.document_id} at={self.created_at}>"
-

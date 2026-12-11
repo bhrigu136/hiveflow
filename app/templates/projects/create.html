@@ -15,6 +15,7 @@
             <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
             {{ field('Project name', 'name', placeholder='e.g. Q3 Marketing Campaign', icon='folder', required=True, attrs='autofocus') }}
             {{ textarea_field('Description (optional)', 'description', placeholder='What is the goal of this project?', rows=3) }}
+            {{ field('GitHub repository (optional)', 'repo_url', type='url', placeholder='https://github.com/owner/repo', icon='github') }}
             <button type="submit" class="ui-btn ui-btn--primary ui-btn--lg ui-btn--block" style="margin-top:6px;">Create project <i data-lucide="arrow-right"></i></button>
         </form>
     </div>
