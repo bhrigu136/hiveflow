@@ -1,0 +1,1124 @@
+{% extends "base.html" %}
+
+{% block title %}Study Planner · {{ plan.name }} · HiveFlow{% endblock %}
+
+{% block extra_head %}
+<style>
+/* ==========================================================================
+   STUDY PLANNER (ZENALPHA INSPIRED DESIGN)
+   ========================================================================== */
+.study-planner-container {
+    max-width: 1200px;
+    margin: 0 auto;
+    padding: 24px 0 60px;
+}
+
+.sp-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: flex-start;
+    flex-wrap: wrap;
+    gap: 16px;
+    margin-bottom: 24px;
+}
+
+.sp-title {
+    font-size: 26px;
+    font-weight: 800;
+    color: var(--text);
+    margin: 0 0 4px;
+    letter-spacing: -0.02em;
+}
+
+.sp-subtitle {
+    font-size: 14px;
+    color: var(--text-muted);
+    margin: 0;
+}
+
+.sp-target-btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    padding: 8px 16px;
+    border-radius: 999px;
+    background: var(--surface);
+    border: 1px solid var(--border-strong);
+    color: var(--text);
+    font-size: 13px;
+    font-weight: 600;
+    cursor: pointer;
+    transition: var(--transition);
+}
+.sp-target-btn:hover {
+    background: var(--surface-hover);
+    border-color: var(--accent);
+}
+
+.sp-grid {
+    display: grid;
+    grid-template-columns: 340px minmax(0, 1fr);
+    gap: 24px;
+    align-items: start;
+}
+
+@media (max-width: 900px) {
+    .sp-grid {
+        grid-template-columns: 1fr;
+    }
+}
+
+/* ---- LEFT COLUMN: CALENDAR & WEEK ---- */
+.sp-calendar-card {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: var(--radius-lg);
+    padding: 20px;
+    box-shadow: var(--shadow-sm);
+    margin-bottom: 20px;
+}
+
+.sp-cal-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    margin-bottom: 18px;
+}
+
+.sp-cal-header h3 {
+    font-size: 15px;
+    font-weight: 700;
+    color: var(--text);
+    margin: 0;
+}
+
+.sp-cal-nav {
+    display: flex;
+    gap: 4px;
+}
+
+.sp-cal-btn {
+    background: transparent;
+    border: none;
+    color: var(--text-secondary);
+    width: 28px;
+    height: 28px;
+    border-radius: var(--radius-xs);
+    cursor: pointer;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    text-decoration: none;
+}
+.sp-cal-btn:hover {
+    background: var(--surface-hover);
+    color: var(--text);
+}
+
+.sp-cal-weekdays {
+    display: grid;
+    grid-template-columns: repeat(7, 1fr);
+    text-align: center;
+    font-size: 12px;
+    font-weight: 600;
+    color: var(--text-muted);
+    margin-bottom: 10px;
+}
+
+.sp-cal-days {
+    display: grid;
+    grid-template-columns: repeat(7, 1fr);
+    gap: 4px;
+}
+
+.sp-cal-cell {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    height: 42px;
+    border-radius: 50%;
+    color: var(--text);
+    font-size: 13px;
+    font-weight: 500;
+    cursor: pointer;
+    text-decoration: none;
+    position: relative;
+    transition: background var(--transition), color var(--transition);
+}
+.sp-cal-cell:hover {
+    background: var(--surface-hover);
+}
+.sp-cal-cell.is-other-month {
+    opacity: 0.35;
+}
+.sp-cal-cell.is-selected {
+    background: #4f46e5 !important;
+    color: #ffffff !important;
+    font-weight: 700;
+    box-shadow: 0 2px 8px rgba(79, 70, 229, 0.4);
+}
+.sp-cal-cell.is-today:not(.is-selected) {
+    border: 1.5px solid var(--accent);
+}
+
+.sp-dot {
+    width: 4px;
+    height: 4px;
+    border-radius: 50%;
+    margin-top: 2px;
+}
+.sp-dot--all_done { background: #10b981; }
+.sp-dot--partly   { background: #f59e0b; }
+.sp-dot--missed   { background: #ef4444; }
+.sp-dot--planned  { background: #3b82f6; }
+
+.sp-legend {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    margin-top: 18px;
+    padding-top: 14px;
+    border-top: 1px solid var(--border-muted);
+    font-size: 11px;
+    color: var(--text-muted);
+}
+.sp-legend-item {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+}
+
+.sp-week-card {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: var(--radius-lg);
+    padding: 18px 20px;
+    box-shadow: var(--shadow-sm);
+}
+
+.sp-week-card h4 {
+    font-size: 14px;
+    font-weight: 700;
+    color: var(--text);
+    margin: 0 0 2px;
+}
+.sp-week-range {
+    font-size: 12px;
+    color: var(--text-muted);
+    margin-bottom: 12px;
+}
+.sp-week-empty {
+    font-size: 13px;
+    color: var(--text-secondary);
+    margin: 0;
+}
+
+/* ---- RIGHT COLUMN: DAY PLANNER ---- */
+.sp-day-bar {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: var(--radius-lg);
+    padding: 14px 20px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 12px;
+    margin-bottom: 16px;
+    box-shadow: var(--shadow-sm);
+}
+
+.sp-day-nav-group {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+}
+
+.sp-btn-nav {
+    padding: 6px 12px;
+    border-radius: var(--radius-sm);
+    background: var(--surface-sunken);
+    border: 1px solid var(--border-strong);
+    color: var(--text);
+    font-size: 13px;
+    font-weight: 600;
+    text-decoration: none;
+    transition: var(--transition);
+}
+.sp-btn-nav:hover {
+    background: var(--surface-hover);
+    border-color: var(--text-muted);
+}
+
+.sp-day-title-group {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+}
+.sp-day-title {
+    font-size: 16px;
+    font-weight: 700;
+    color: var(--text);
+    margin: 0;
+}
+.sp-badge-today {
+    background: #4f46e5;
+    color: #ffffff;
+    font-size: 10px;
+    font-weight: 700;
+    letter-spacing: 0.05em;
+    padding: 2px 7px;
+    border-radius: 999px;
+    text-transform: uppercase;
+}
+
+.sp-quick-actions {
+    margin-bottom: 16px;
+}
+.sp-btn-copy {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 7px 14px;
+    border-radius: var(--radius-sm);
+    background: var(--surface);
+    border: 1px solid var(--border-strong);
+    color: var(--text);
+    font-size: 13px;
+    font-weight: 500;
+    cursor: pointer;
+    transition: var(--transition);
+}
+.sp-btn-copy:hover {
+    background: var(--surface-hover);
+}
+
+/* Tasks Container */
+.sp-tasks-card {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: var(--radius-lg);
+    padding: 24px;
+    box-shadow: var(--shadow-sm);
+    margin-bottom: 16px;
+    min-height: 140px;
+    display: flex;
+    flex-direction: column;
+}
+
+.sp-tasks-list {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    margin-bottom: 16px;
+}
+
+.sp-task-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 10px 14px;
+    background: var(--surface-sunken);
+    border: 1px solid var(--border);
+    border-radius: var(--radius-sm);
+    transition: var(--transition);
+}
+.sp-task-row:hover {
+    border-color: var(--border-strong);
+}
+
+.sp-check {
+    width: 19px;
+    height: 19px;
+    border-radius: 6px;
+    border: 1.5px solid var(--border-strong);
+    background: transparent;
+    cursor: pointer;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    transition: var(--transition);
+    padding: 0;
+}
+.sp-check.checked {
+    background: var(--accent);
+    border-color: var(--accent);
+    color: #fff;
+}
+
+.sp-task-title {
+    font-size: 14px;
+    color: var(--text);
+    font-weight: 500;
+}
+.sp-task-title.is-done {
+    text-decoration: line-through;
+    color: var(--text-muted);
+}
+
+.sp-task-content { min-width: 0; }
+.sp-task-details {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px 12px;
+    margin-top: 4px;
+    color: var(--text-muted);
+    font-size: 11px;
+}
+.sp-task-details a { color: var(--accent); text-decoration: none; }
+.sp-task-details a:hover { text-decoration: underline; }
+.sp-task-form-grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 0 14px;
+}
+.sp-add-task-panel {
+    width: 100%;
+    margin: 0 0 20px;
+    border: 1px solid var(--accent-ring, var(--border-strong));
+    border-radius: var(--radius-lg);
+    background: var(--surface);
+    box-shadow: var(--shadow-sm);
+}
+.sp-add-task-panel .ui-modal-body { padding: 16px 18px 4px; }
+.sp-add-task-panel-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 14px 18px 0;
+}
+.sp-add-task-panel-head h3 {
+    margin: 0;
+    color: var(--text);
+    font-size: 16px;
+    font-weight: 700;
+}
+.sp-add-task-panel-actions {
+    display: flex;
+    align-items: center;
+    justify-content: flex-start;
+    flex-wrap: wrap;
+    gap: 8px;
+    padding: 8px 18px 16px;
+}
+.sp-add-task-panel-actions .ui-btn--secondary { order: 2; }
+.sp-add-task-panel-actions .ui-btn--primary { order: 0; }
+.sp-add-task-panel-actions .sp-add-next { order: 1; }
+.sp-add-task-panel-actions .sp-cancel-task { order: 2; }
+.sp-task-form-grid .ui-field { min-width: 0; }
+.sp-task-form-grid .sp-task-form-wide { grid-column: 1 / -1; }
+.sp-task-type-options {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 7px;
+}
+.sp-task-type-options label {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 7px 10px;
+    border: 1px solid var(--border);
+    border-radius: 999px;
+    color: var(--text-secondary);
+    font-size: 12px;
+    cursor: pointer;
+}
+.sp-task-type-options input,
+.sp-task-subject-options input { position: absolute; opacity: 0; pointer-events: none; }
+.sp-task-type-options label:has(input:checked),
+.sp-task-subject-options label:has(input:checked) {
+    background: #4f46e5;
+    border: 2px solid #111827;
+    color: #fff;
+    padding: 6px 10px;
+}
+.sp-task-subject-options {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 7px;
+}
+.sp-task-subject-options label {
+    display: inline-flex;
+    align-items: center;
+    padding: 7px 11px;
+    border: 1px solid var(--border);
+    border-radius: 999px;
+    color: var(--text-secondary);
+    font-size: 12px;
+    cursor: pointer;
+}
+.sp-task-conditional[hidden] { display: none; }
+.sp-task-extra-fields[hidden] { display: none; }
+.sp-task-conditional[hidden],
+#otherStudySubjectField[hidden] { display: none !important; }
+@media (max-width: 560px) {
+    .sp-task-form-grid { grid-template-columns: 1fr; }
+    .sp-task-form-grid .sp-task-form-wide { grid-column: auto; }
+    .sp-task-row { align-items: flex-start; gap: 10px; }
+}
+
+.sp-btn-add-dashed {
+    width: 100%;
+    padding: 14px;
+    border-radius: var(--radius-lg);
+    border: 2px dashed #6366f1;
+    background: transparent;
+    color: #6366f1;
+    font-size: 14px;
+    font-weight: 700;
+    cursor: pointer;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    transition: var(--transition);
+    margin-bottom: 20px;
+}
+.sp-btn-add-dashed:hover {
+    background: rgba(99, 102, 241, 0.08);
+}
+
+/* Reflection Card */
+.sp-reflection-card {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: var(--radius-lg);
+    padding: 24px;
+    box-shadow: var(--shadow-sm);
+}
+
+.sp-reflection-header {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    font-size: 16px;
+    font-weight: 700;
+    color: var(--text);
+    margin-bottom: 18px;
+}
+
+.sp-reflection-grid {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 16px;
+    margin-bottom: 20px;
+}
+@media (max-width: 800px) {
+    .sp-reflection-grid {
+        grid-template-columns: 1fr;
+    }
+}
+
+.sp-reflection-col label {
+    display: block;
+    font-size: 13px;
+    font-weight: 600;
+    color: var(--text-secondary);
+    margin-bottom: 8px;
+}
+.sp-reflection-col textarea {
+    width: 100%;
+    height: 110px;
+    padding: 10px 12px;
+    border-radius: var(--radius-sm);
+    border: 1px solid var(--border-strong);
+    background: var(--surface-sunken);
+    color: var(--text);
+    font-family: inherit;
+    font-size: 13px;
+    resize: vertical;
+    outline: none;
+    transition: var(--transition);
+}
+.sp-reflection-col textarea:focus {
+    border-color: var(--accent);
+    background: var(--surface);
+    box-shadow: var(--shadow-glow);
+}
+
+.sp-btn-save-ref {
+    padding: 9px 20px;
+    border-radius: var(--radius-sm);
+    background: #64748b;
+    color: #fff;
+    border: none;
+    font-size: 13px;
+    font-weight: 600;
+    cursor: pointer;
+    transition: var(--transition);
+}
+.sp-btn-save-ref:hover {
+    background: #475569;
+}
+
+/* Floating AI Tutor Button */
+</style>
+{% endblock %}
+
+{% block content %}
+<div class="study-planner-container">
+
+    <!-- ================= HEADER ================= -->
+    <header class="sp-header">
+        <div>
+            <div style="display: flex; align-items: center; gap: 10px; margin-bottom: 4px;">
+                <h1 class="sp-title">Study Planner</h1>
+                <span class="ui-badge ui-badge--accent" style="font-size: 11px;">{{ plan.name }}</span>
+            </div>
+            <p class="sp-subtitle">Plan your day, tick it off, see your week.</p>
+        </div>
+
+        <div>
+            <button type="button" class="sp-target-btn" onclick="document.getElementById('examModal').style.display='flex'">
+                <span>🎯</span>
+                {% if days_to_exam is not none %}
+                <span>{{ exam_name }}: <strong>{{ days_to_exam }} days left</strong></span>
+                {% else %}
+                <span>Set exam date</span>
+                {% endif %}
+            </button>
+        </div>
+    </header>
+
+    <!-- ================= TWO COLUMN GRID ================= -->
+    <div class="sp-grid">
+
+        <!-- ================= LEFT COLUMN: CALENDAR & THIS WEEK ================= -->
+        <aside>
+            <!-- Calendar Card -->
+            <div class="sp-calendar-card">
+                <div class="sp-cal-header">
+                    <a href="{{ url_for('tracker.planner', plan_id=plan.id, date=prev_month_date.isoformat()) }}" class="sp-cal-btn" title="Previous Month">
+                        <i data-lucide="chevron-left" style="width:16px;height:16px;"></i>
+                    </a>
+                    <h3>{{ month_name }}</h3>
+                    <a href="{{ url_for('tracker.planner', plan_id=plan.id, date=next_month_date.isoformat()) }}" class="sp-cal-btn" title="Next Month">
+                        <i data-lucide="chevron-right" style="width:16px;height:16px;"></i>
+                    </a>
+                </div>
+
+                <!-- Weekday Headers -->
+                <div class="sp-cal-weekdays">
+                    <span>M</span><span>T</span><span>W</span><span>T</span><span>F</span><span>S</span><span>S</span>
+                </div>
+
+                <!-- Days Matrix -->
+                <div class="sp-cal-days">
+                    {% for week in month_calendar %}
+                    {% for cell in week %}
+                    <a href="{{ url_for('tracker.planner', plan_id=plan.id, date=cell.date.isoformat()) }}"
+                       class="sp-cal-cell {% if not cell.in_month %}is-other-month{% endif %} {% if cell.is_today %}is-today{% endif %} {% if cell.is_selected %}is-selected{% endif %}"
+                       title="{{ cell.date.strftime('%d %B %Y') }}">
+                        <span>{{ cell.day }}</span>
+                        {% if cell.status != 'none' %}
+                        <span class="sp-dot sp-dot--{{ cell.status }}"></span>
+                        {% endif %}
+                    </a>
+                    {% endfor %}
+                    {% endfor %}
+                </div>
+
+                <!-- Legend -->
+                <div class="sp-legend">
+                    <span class="sp-legend-item"><span class="sp-dot sp-dot--all_done"></span> All done</span>
+                    <span class="sp-legend-item"><span class="sp-dot sp-dot--partly"></span> Partly</span>
+                    <span class="sp-legend-item"><span class="sp-dot sp-dot--missed"></span> Missed</span>
+                    <span class="sp-legend-item"><span class="sp-dot sp-dot--planned"></span> Planned</span>
+                </div>
+            </div>
+
+            <!-- This Week Summary -->
+            <div class="sp-week-card">
+                <h4>This week</h4>
+                <div class="sp-week-range">{{ week_label }}</div>
+                {% if weekly_topics %}
+                <ul style="margin: 0; padding-left: 18px; font-size: 13px; color: var(--text); line-height: 1.6;">
+                    {% for topic in weekly_topics %}
+                    <li>{{ topic }}</li>
+                    {% endfor %}
+                </ul>
+                {% else %}
+                <p class="sp-week-empty">Nothing planned this week yet.</p>
+                {% endif %}
+            </div>
+        </aside>
+
+        <!-- ================= RIGHT COLUMN: DAY PLANNER & REFLECTION ================= -->
+        <main>
+            <!-- Day Navigator Bar -->
+            <div class="sp-day-bar">
+                <div class="sp-day-nav-group">
+                    <a href="{{ url_for('tracker.planner', plan_id=plan.id, date=prev_day.isoformat()) }}" class="sp-btn-nav">&lt; Prev</a>
+                    <a href="{{ url_for('tracker.planner', plan_id=plan.id, date=today.isoformat()) }}" class="sp-btn-nav">Today</a>
+                    <a href="{{ url_for('tracker.planner', plan_id=plan.id, date=next_day.isoformat()) }}" class="sp-btn-nav">Next &gt;</a>
+                </div>
+
+                <div class="sp-day-title-group">
+                    <h2 class="sp-day-title">{{ selected_date.strftime('%A, %d %B %Y') }}</h2>
+                    {% if is_today %}
+                    <span class="sp-badge-today">TODAY</span>
+                    {% endif %}
+                </div>
+            </div>
+
+            <!-- Quick Action: Copy Yesterday's Plan -->
+            <div class="sp-quick-actions">
+                <form action="{{ url_for('tracker.planner_copy_yesterday', plan_id=plan.id) }}" method="POST" style="margin:0;">
+                    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                    <input type="hidden" name="date" value="{{ selected_date.isoformat() }}">
+                    <button type="submit" class="sp-btn-copy">
+                        <span>📄</span> Copy yesterday's plan
+                    </button>
+                </form>
+            </div>
+
+            <!-- Tasks Container -->
+            <div class="sp-tasks-card">
+                {% if daily_study_tasks or combined_habits %}
+                <div class="sp-tasks-list">
+                    <!-- Daily Predefined Habits -->
+                    {% for habit in combined_habits %}
+                    <div class="sp-task-row">
+                        <div style="display: flex; align-items: center; gap: 12px;">
+                            <button type="button" class="sp-check {% if habit.checked %}checked{% endif %}"
+                                    onclick="toggleTask('{{ habit.key }}', true, this)">
+                                {% if habit.checked %}<i data-lucide="check" style="width:13px;height:13px;"></i>{% endif %}
+                            </button>
+                            <span class="sp-task-title {% if habit.checked %}is-done{% endif %}">{{ habit.label }}</span>
+                        </div>
+                        <span class="ui-badge ui-badge--accent" style="font-size: 10px;">Habit</span>
+                    </div>
+                    {% endfor %}
+
+                    <!-- Day Study Tasks -->
+                    {% for task in daily_study_tasks %}
+                    <div class="sp-task-row" id="task-row-{{ task.id }}">
+                        <div style="display: flex; align-items: center; gap: 12px;">
+                            <button type="button" class="sp-check {% if task.completed %}checked{% endif %}"
+                                    onclick="toggleTask('{{ task.id }}', false, this)">
+                                {% if task.completed %}<i data-lucide="check" style="width:13px;height:13px;"></i>{% endif %}
+                            </button>
+                            <div class="sp-task-content">
+                                <span class="sp-task-title {% if task.completed %}is-done{% endif %}">{{ task.title }}</span>
+                                {% if task.topic or task.task_type or task.start_time or task.duration or task.test_name or task.remarks or task.link %}
+                                <div class="sp-task-details">
+                                    {% if task.topic %}<span>{{ task.topic }}</span>{% endif %}
+                                    {% if task.task_type %}<span>{{ task.task_type }}</span>{% endif %}
+                                    {% if task.start_time %}<span>{{ task.start_time }}</span>{% endif %}
+                                    {% if task.duration %}<span>{{ task.duration }}</span>{% endif %}
+                                    {% if task.question_target and task.task_type == 'PYQ' %}<span>PYQ target: {{ task.question_target }}</span>{% endif %}
+                                    {% if task.test_name %}<span>{{ task.test_name }}{% if task.test_type %} · {{ task.test_type }}{% endif %}{% if task.test_score is not none %} · Score {{ task.test_score }}{% endif %}</span>{% endif %}
+                                    {% if task.link and (task.link.startswith('http://') or task.link.startswith('https://')) %}<a href="{{ task.link }}" target="_blank" rel="noopener noreferrer">Open link</a>{% endif %}
+                                    {% if task.remarks %}<span title="{{ task.remarks }}">{{ task.remarks }}</span>{% endif %}
+                                </div>
+                                {% endif %}
+                            </div>
+                        </div>
+                        <div style="display: flex; align-items: center; gap: 8px;">
+                            <span class="ui-badge ui-badge--info" style="font-size: 10px;">{{ task.category }}</span>
+                            <button type="button" class="ui-icon-btn ui-icon-btn--sm" onclick="deleteTask('{{ task.id }}')" title="Delete task">
+                                <i data-lucide="trash-2" style="width:13px;height:13px;color:var(--text-muted);"></i>
+                            </button>
+                        </div>
+                    </div>
+                    {% endfor %}
+                </div>
+                {% else %}
+                <div style="text-align: center; padding: 24px 16px; margin: auto;">
+                    <p style="font-size: 14px; color: var(--text-secondary); margin: 0;">
+                        No tasks yet. Add your first task for the day 👇
+                    </p>
+                </div>
+                {% endif %}
+            </div>
+
+            <!-- Dashed Add Task Button -->
+            <button type="button" id="addStudyTaskTrigger" class="sp-btn-add-dashed" onclick="openStudyTaskForm()">
+                <i data-lucide="plus" style="width:18px;height:18px;"></i>
+                <span>Add Task</span>
+            </button>
+
+            <!-- Daily Reflection Card -->
+            <div class="sp-reflection-card">
+                <div class="sp-reflection-header">
+                    <span>📝</span>
+                    <span>Daily reflection</span>
+                </div>
+
+                <form id="reflectionForm" action="{{ url_for('tracker.planner_save_reflection', plan_id=plan.id) }}" method="POST">
+                    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                    <input type="hidden" name="date" value="{{ selected_date.isoformat() }}">
+
+                    <div class="sp-reflection-grid">
+                        <div class="sp-reflection-col">
+                            <label>What did I learn today?</label>
+                            <textarea name="learned" placeholder="Write key concepts, solved topics...">{{ daily_reflection.learned }}</textarea>
+                        </div>
+                        <div class="sp-reflection-col">
+                            <label>What was difficult?</label>
+                            <textarea name="difficult" placeholder="Stuck on algorithms, concepts...">{{ daily_reflection.difficult }}</textarea>
+                        </div>
+                        <div class="sp-reflection-col">
+                            <label>What will I improve tomorrow?</label>
+                            <textarea name="improve" placeholder="Better time management, more revision...">{{ daily_reflection.improve }}</textarea>
+                        </div>
+                    </div>
+
+                    <button type="submit" class="sp-btn-save-ref">
+                        Save reflection
+                    </button>
+                </form>
+            </div>
+        </main>
+    </div>
+</div>
+
+<!-- ================= FLOATING AI TUTOR BUTTON ================= -->
+<!-- ================= MODAL: ADD TASK ================= -->
+<section class="sp-add-task-panel" id="addTaskModal" style="display:{% if request.args.get('add_task') == '1' %}block{% else %}none{% endif %};" aria-label="Add study task">
+        <div class="sp-add-task-panel-head">
+            <h3>Add task</h3>
+            <button type="button" class="ui-icon-btn" aria-label="Close add task form" onclick="closeStudyTaskForm()">
+                <i data-lucide="x"></i>
+            </button>
+        </div>
+        <form id="addStudyTaskForm" action="{{ url_for('tracker.planner_add_task', plan_id=plan.id) }}" method="POST" style="margin:0;">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+            <input type="hidden" name="date" value="{{ selected_date.isoformat() }}">
+            <div class="ui-modal-body">
+                <div class="sp-task-form-grid">
+                    <div class="ui-field">
+                        <label class="ui-field-label" for="studyTaskStartTime">Start time</label>
+                        <input id="studyTaskStartTime" type="time" name="start_time" class="ui-input">
+                    </div>
+                    <div class="ui-field">
+                        <label class="ui-field-label" for="studyTaskDuration">Duration</label>
+                        <select id="studyTaskDuration" name="duration" class="ui-select">
+                            <option value="">Choose duration</option>
+                            <option value="15m">15 minutes</option>
+                            <option value="30m">30 minutes</option>
+                            <option value="45m">45 minutes</option>
+                            <option value="1h" selected>1 hour</option>
+                            <option value="1h 30m">1 hour 30 minutes</option>
+                            <option value="2h">2 hours</option>
+                            <option value="3h">3 hours</option>
+                        </select>
+                    </div>
+                    <div class="ui-field sp-task-form-wide">
+                        <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 6px;">
+                            <span class="ui-field-label" style="margin: 0;">Subject</span>
+                            <span style="font-size: 11px; color: var(--text-muted);">Pick below or choose "Other" to add any custom subject</span>
+                        </div>
+                        <div class="sp-task-subject-options">
+                            {% for subject in available_subjects|default(['Digital Logic', 'Database Management Systems (DBMS)', 'Computer Organization & Architecture (COA)', 'Operating Systems', 'Algorithms', 'C Programming', 'Data Structures', 'Computer Networks', 'Discrete Mathematics', 'Theory of Computation (TOC)', 'Compiler Design', 'Engineering Mathematics', 'General Aptitude']) %}
+                            <label><input type="radio" name="category" value="{{ subject }}" {% if loop.first %}checked required{% endif %} onchange="toggleOtherStudySubject()"> {{ subject }}</label>
+                            {% endfor %}
+                            <label><input type="radio" name="category" value="Other" onchange="toggleOtherStudySubject()"> 🖉 Other</label>
+                        </div>
+                    </div>
+                    <div class="ui-field sp-task-form-wide" id="otherStudySubjectField" hidden>
+                        <label class="ui-field-label" for="otherStudySubject">Other subject name <span style="font-weight: 400; color: var(--text-muted);">(e.g. Networking, Microprocessors, Cloud Architecture)</span></label>
+                        <input id="otherStudySubject" type="text" name="other_category" class="ui-input" maxlength="50" list="popularSubjectSuggestions" placeholder="Enter custom subject (e.g. Networking)" disabled>
+                        <datalist id="popularSubjectSuggestions">
+                            <option value="Networking">
+                            <option value="Computer Networks">
+                            <option value="Web Development">
+                            <option value="System Design">
+                            <option value="Machine Learning">
+                            <option value="Cyber Security">
+                            <option value="Cloud Computing">
+                            <option value="Data Science">
+                            <option value="DevOps">
+                        </datalist>
+                    </div>
+                    <div class="ui-field sp-task-form-wide">
+                        <label class="ui-field-label" for="studyTaskTopic">Topic / Task</label>
+                        <input id="studyTaskTopic" type="text" name="title" class="ui-input" maxlength="200" placeholder="e.g. Normalization, Paging, Laplace transform" required autofocus>
+                    </div>
+                    <div class="ui-field sp-task-form-wide">
+                        <span class="ui-field-label">Type</span>
+                        <div class="sp-task-type-options">
+                            {% for task_type, icon in [('Study', '▤'), ('Revision', '▣'), ('PYQ', '▤'), ('Questions', '✎'), ('DPP', '✥'), ('Test', '▧'), ('Other', '•')] %}
+                            <label><input type="radio" name="task_type" value="{{ task_type }}" {% if task_type == 'Study' %}checked{% endif %} onchange="toggleStudyTaskFields()"> {{ icon }} {{ task_type }}</label>
+                            {% endfor %}
+                        </div>
+                    </div>
+                    <div class="ui-field sp-task-form-wide sp-task-conditional" id="questionTargetField" hidden>
+                        <label class="ui-field-label" id="questionTargetLabel" for="questionTarget">Number of questions</label>
+                        <input id="questionTarget" type="number" name="question_target" class="ui-input" min="1" max="100000" placeholder="e.g. 20" disabled>
+                    </div>
+                    <div class="sp-task-extra-fields sp-task-form-wide" id="studyTestFields" hidden>
+                        <div class="ui-field">
+                            <label class="ui-field-label" for="zenAlphaTest">Zen Alpha test <span style="font-weight:400;color:var(--text-muted);">(optional)</span></label>
+                            <select id="zenAlphaTest" name="zen_alpha_test_id" class="ui-select" disabled>
+                                <option value="">No Zen Alpha tests for your category yet</option>
+                                {% for test in zen_alpha_tests if test is mapping %}
+                                <option value="{{ test.id }}" data-name="{{ test.name }}" data-score="{{ test.score if test.score is defined else '' }}" data-category="{{ test.category if test.category is defined else '' }}">{{ test.name }}</option>
+                                {% endfor %}
+                            </select>
+                        </div>
+                        <div class="sp-task-form-grid">
+                            <div class="ui-field">
+                                <label class="ui-field-label" for="studyTestName">Test name</label>
+                                <input id="studyTestName" type="text" name="test_name" class="ui-input" maxlength="120" placeholder="e.g. DBMS Test 05" disabled>
+                            </div>
+                            <div class="ui-field">
+                                <label class="ui-field-label" for="studyTestType">Test type</label>
+                                <select id="studyTestType" name="test_type" class="ui-select" disabled>
+                                    <option value="">—</option>
+                                    <option>Topic</option>
+                                    <option>Subject</option>
+                                    <option>Full length</option>
+                                    <option>Mock</option>
+                                    <option>Other</option>
+                                </select>
+                            </div>
+                            <div class="ui-field" id="testScoreField" hidden>
+                                <label class="ui-field-label" for="testScore">Score</label>
+                                <input id="testScore" type="text" class="ui-input" readonly>
+                            </div>
+                        </div>
+                    </div>
+                    <div class="ui-field sp-task-form-wide sp-task-conditional" id="otherTaskLinkField" hidden>
+                        <label class="ui-field-label" for="studyTaskLink">Link <span style="font-weight:400;color:var(--text-muted);">(optional)</span></label>
+                        <input id="studyTaskLink" type="url" name="link" class="ui-input" maxlength="500" placeholder="https://..." disabled>
+                    </div>
+                    <div class="ui-field sp-task-form-wide">
+                        <label class="ui-field-label" for="studyTaskRemarks">Remarks <span style="font-weight:400;color:var(--text-muted);">(optional)</span></label>
+                        <input id="studyTaskRemarks" type="text" name="remarks" class="ui-input" maxlength="500" placeholder="Anything to remember">
+                    </div>
+                </div>
+            </div>
+            <div class="sp-add-task-panel-actions">
+                <button type="submit" class="ui-btn ui-btn--primary">Add</button>
+                <button type="submit" class="ui-btn ui-btn--secondary sp-add-next" name="add_next" value="1">Add &amp; next</button>
+                <button type="button" class="ui-btn ui-btn--ghost sp-cancel-task" onclick="closeStudyTaskForm()">Cancel</button>
+            </div>
+        </form>
+</section>
+
+<!-- ================= MODAL: SET EXAM DATE ================= -->
+<div class="ui-modal-overlay" id="examModal" style="display:none;" onclick="if(event.target===this)this.style.display='none'">
+    <div class="ui-modal ui-modal--sm">
+        <div class="ui-modal-head">
+            <h3>Set Target Exam / Milestone</h3>
+            <button type="button" class="ui-icon-btn" onclick="document.getElementById('examModal').style.display='none'">
+                <i data-lucide="x"></i>
+            </button>
+        </div>
+        <form action="{{ url_for('tracker.planner_set_target', plan_id=plan.id) }}" method="POST" style="margin:0;">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+            <input type="hidden" name="date" value="{{ selected_date.isoformat() }}">
+            <div class="ui-modal-body">
+                <div class="ui-field">
+                    <label class="ui-field-label">Target Name / Exam</label>
+                    <input type="text" name="exam_name" class="ui-input" value="{{ exam_name }}" placeholder="e.g. GATE CSE 2027 or Google Interview" required>
+                </div>
+                <div class="ui-field">
+                    <label class="ui-field-label">Target Date</label>
+                    <input type="date" name="exam_date" class="ui-input" value="{{ exam_date_str }}" required>
+                </div>
+            </div>
+            <div style="display:flex; justify-content:flex-end; gap:8px; padding:16px 24px; border-top:1px solid var(--border);">
+                <button type="button" class="ui-btn ui-btn--secondary" onclick="document.getElementById('examModal').style.display='none'">Cancel</button>
+                <button type="submit" class="ui-btn ui-btn--primary">Save Target Date</button>
+            </div>
+        </form>
+    </div>
+</div>
+
+<!-- ================= MODAL: ASK AI TUTOR ================= -->
+<script>
+function openStudyTaskForm() {
+    const panel = document.getElementById('addTaskModal');
+    panel.style.display = 'block';
+    document.getElementById('studyTaskTopic').focus();
+}
+
+function closeStudyTaskForm() {
+    document.getElementById('addTaskModal').style.display = 'none';
+}
+
+function toggleOtherStudySubject() {
+    const subject = document.querySelector('input[name="category"]:checked');
+    const otherField = document.getElementById('otherStudySubjectField');
+    const otherInput = document.getElementById('otherStudySubject');
+    const showOther = subject && subject.value === 'Other';
+    otherField.hidden = !showOther;
+    otherInput.required = showOther;
+    otherInput.disabled = !showOther;
+    if (showOther) {
+        otherInput.focus();
+    }
+}
+
+function toggleStudyTaskFields() {
+    const selectedType = document.querySelector('input[name="task_type"]:checked')?.value || 'Study';
+    const questionField = document.getElementById('questionTargetField');
+    const questionInput = document.getElementById('questionTarget');
+    const questionLabel = document.getElementById('questionTargetLabel');
+    const testFields = document.getElementById('studyTestFields');
+    const testInputs = testFields.querySelectorAll('input, select');
+    const linkField = document.getElementById('otherTaskLinkField');
+    const linkInput = document.getElementById('studyTaskLink');
+    const showQuestionTarget = ['PYQ', 'Questions', 'DPP'].includes(selectedType);
+    const showTestFields = selectedType === 'Test';
+    const showLink = selectedType === 'Study' || selectedType === 'Other';
+
+    questionField.hidden = !showQuestionTarget;
+    questionInput.disabled = !showQuestionTarget;
+    questionInput.required = showQuestionTarget;
+    questionLabel.textContent = selectedType === 'PYQ' ? 'PYQ target' : 'Number of questions';
+    questionInput.placeholder = selectedType === 'PYQ' ? 'e.g. 20' : 'e.g. 20';
+    testFields.hidden = !showTestFields;
+    testInputs.forEach((input) => { input.disabled = !showTestFields; });
+    linkField.hidden = !showLink;
+    linkInput.disabled = !showLink;
+}
+
+document.getElementById('addStudyTaskForm').addEventListener('submit', function(event) {
+    const otherInput = document.getElementById('otherStudySubject');
+    const selectedSubject = document.querySelector('input[name="category"]:checked');
+    if (selectedSubject?.value === 'Other' && otherInput.value.trim()) {
+        selectedSubject.value = otherInput.value.trim();
+    }
+});
+
+const addTaskPanel = document.getElementById('addTaskModal');
+document.getElementById('addStudyTaskTrigger').insertAdjacentElement('afterend', addTaskPanel);
+if (new URLSearchParams(window.location.search).get('add_task') === '1') {
+    openStudyTaskForm();
+}
+
+document.getElementById('zenAlphaTest').addEventListener('change', function() {
+    const option = this.selectedOptions[0];
+    const nameInput = document.getElementById('studyTestName');
+    const scoreField = document.getElementById('testScoreField');
+    const scoreInput = document.getElementById('testScore');
+    if (option && option.value) {
+        nameInput.value = option.dataset.name || nameInput.value;
+        scoreInput.value = option.dataset.score || '';
+        scoreField.hidden = !option.dataset.score;
+    } else {
+        scoreInput.value = '';
+        scoreField.hidden = true;
+    }
+});
+
+document.querySelectorAll('input[name="category"]').forEach((input) => {
+    input.addEventListener('change', toggleOtherStudySubject);
+});
+
+function filterZenAlphaTests() {
+    const selectedSubject = document.querySelector('input[name="category"]:checked');
+    const selectedCategory = selectedSubject?.value === 'Other'
+        ? document.getElementById('otherStudySubject').value.trim()
+        : selectedSubject?.value || '';
+    const select = document.getElementById('zenAlphaTest');
+    const options = Array.from(select.options).slice(1);
+    let visibleCount = 0;
+    options.forEach((option) => {
+        const testCategory = (option.dataset.category || '').trim().toLowerCase();
+        const visible = !testCategory || !selectedCategory || testCategory === selectedCategory.toLowerCase();
+        option.hidden = !visible;
+        if (visible) visibleCount += 1;
+    });
+    select.options[0].textContent = visibleCount
+        ? 'Select a Zen Alpha test (optional)'
+        : 'No Zen Alpha tests for your category yet';
+    if (select.selectedOptions[0]?.hidden) {
+        select.value = '';
+        select.dispatchEvent(new Event('change'));
+    }
+}
+
+document.getElementById('otherStudySubject').addEventListener('input', filterZenAlphaTests);
+document.querySelectorAll('input[name="category"]').forEach((input) => {
+    input.addEventListener('change', filterZenAlphaTests);
+});
+toggleOtherStudySubject();
+filterZenAlphaTests();
+toggleStudyTaskFields();
+
+// Toggle task via AJAX
+async function toggleTask(taskId, isHabit, btnEl) {
+    const formData = new FormData();
+    formData.append('csrf_token', '{{ csrf_token() }}');
+    formData.append('date', '{{ selected_date.isoformat() }}');
+    formData.append('task_id', taskId);
+    formData.append('is_habit', isHabit ? 'true' : 'false');
+
+    try {
+        const resp = await fetch("{{ url_for('tracker.planner_toggle_task', plan_id=plan.id) }}", {
+            method: 'POST',
+            body: formData,
+            headers: { 'X-Requested-With': 'XMLHttpRequest' }
+        });
+        const data = await resp.json();
+        if (data.ok) {
+            btnEl.classList.toggle('checked', data.completed);
+            if (data.completed) {
+                btnEl.innerHTML = '<i data-lucide="check" style="width:13px;height:13px;"></i>';
+            } else {
+                btnEl.innerHTML = '';
+            }
+            const titleEl = btnEl.nextElementSibling;
+            if (titleEl) {
+                titleEl.classList.toggle('is-done', data.completed);
+            }
+            if (window.lucide) lucide.createIcons();
+            if (window.showToast) showToast('Progress updated!', 'success');
+        }
+    } catch(err) {
+        console.error(err);
+    }
+}
+
+// Delete task via AJAX
+async function deleteTask(taskId) {
+    if (!confirm('Remove this task from your plan?')) return;
+    const formData = new FormData();
+    formData.append('csrf_token', '{{ csrf_token() }}');
+    formData.append('date', '{{ selected_date.isoformat() }}');
+    formData.append('task_id', taskId);
+
+    try {
+        const resp = await fetch("{{ url_for('tracker.planner_delete_task', plan_id=plan.id) }}", {
+            method: 'POST',
+            body: formData,
+            headers: { 'X-Requested-With': 'XMLHttpRequest' }
+        });
+        const data = await resp.json();
+        if (data.ok) {
+            const row = document.getElementById('task-row-' + taskId);
+            if (row) row.remove();
+            if (window.showToast) showToast('Task removed', 'info');
+        }
+    } catch(err) {
+        console.error(err);
+    }
+}
+
+// Save reflection via AJAX with smooth toast
+document.getElementById('reflectionForm').addEventListener('submit', async function(e) {
+    e.preventDefault();
+    const formData = new FormData(this);
+    try {
+        const resp = await fetch(this.action, {
+            method: 'POST',
+            body: formData,
+            headers: { 'X-Requested-With': 'XMLHttpRequest' }
+        });
+        const data = await resp.json();
+        if (data.ok) {
+            if (window.showToast) showToast('Reflection saved successfully! 📝', 'success');
+        }
+    } catch(err) {
+        this.submit();
+    }
+});
+
+// AI Tutor fetch
+</script>
+{% endblock %}

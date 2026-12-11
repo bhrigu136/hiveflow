@@ -15,14 +15,14 @@ orgs_bp = Blueprint('orgs', __name__, url_prefix='/orgs')
 def generate_slug(name):
     # Convert to lowercase and replace non-alphanumeric with hyphens
     slug = re.sub(r'[^a-z0-9]+', '-', name.lower()).strip('-')
-    
+
     # Ensure uniqueness
     original_slug = slug
     counter = 1
     while Organization.query.filter_by(slug=slug).first() is not None:
         slug = f"{original_slug}-{counter}"
         counter += 1
-        
+
     return slug
 
 @orgs_bp.route('/')
@@ -64,9 +64,9 @@ def create_org():
         # Add creator as Admin
         member = OrgMember(org_id=new_org.id, user_id=current_user.id, role="Admin")
         db.session.add(member)
-        
 
-        
+
+
         db.session.commit()
         flash(f'Organization "{name}" created successfully!', 'success')
         return redirect(url_for('orgs.dashboard', slug=new_org.slug))
@@ -78,22 +78,22 @@ def create_org():
 @limiter.limit("5 per minute", error_message="Too many join attempts. Please wait.")
 def join_org():
     invite_code = request.form.get('invite_code', '').strip()
-    
+
     if not invite_code:
         flash('Invite code is required.', 'danger')
         return redirect(url_for('orgs.list_orgs'))
-        
+
     org = Organization.query.filter_by(invite_code=invite_code).first()
-    
+
     if not org:
         flash('Invalid invite code.', 'danger')
         return redirect(url_for('orgs.list_orgs'))
-        
+
     # Check if already a member
     if is_org_member(org.id):
         flash(f'You are already a member of {org.name}.', 'info')
         return redirect(url_for('orgs.dashboard', slug=org.slug))
-        
+
     # Join org
     member = OrgMember(org_id=org.id, user_id=current_user.id, role="Member")
     db.session.add(member)
@@ -122,7 +122,7 @@ def join_org():
             )
 
     db.session.commit()
-    
+
     flash(f'Successfully joined {org.name}!', 'success')
     return redirect(url_for('orgs.dashboard', slug=org.slug))
 
@@ -130,15 +130,15 @@ def join_org():
 @login_required
 def dashboard(slug):
     org = Organization.query.filter_by(slug=slug).first_or_404()
-    
+
     # Check if user is a member
     membership = get_membership(org.id)
     if not membership:
         flash('You do not have permission to view this organization.', 'danger')
         return redirect(url_for('orgs.list_orgs'))
-        
+
     members = OrgMember.query.filter_by(org_id=org.id).all()
-    
+
     return render_template('orgs/dashboard.html', org=org, membership=membership, members=members)
 
 @orgs_bp.route('/<slug>/analytics')

@@ -60,32 +60,32 @@ def _validate_image_upload(file) -> str | None:
 
 def _upload_to_supabase(file, unique_filename: str) -> str | None:
     """Upload a file to Supabase Storage.
-    
+
     Returns the public URL if successful, or None if credentials are missing
     or the upload fails.
     """
     supabase_url = os.environ.get('SUPABASE_URL')
     supabase_key = os.environ.get('SUPABASE_KEY')
     supabase_bucket = os.environ.get('SUPABASE_STORAGE_BUCKET', 'HiveFlow-assets')
-    
+
     if not supabase_url or not supabase_key:
         return None
-        
+
     supabase_url = supabase_url.rstrip('/')
     file_path = f"profiles/{unique_filename}"
     upload_url = f"{supabase_url}/storage/v1/object/{supabase_bucket}/{file_path}"
-    
+
     file.seek(0)
     file_data = file.read()
     file.seek(0)
-    
+
     headers = {
         "Authorization": f"Bearer {supabase_key}",
         "apikey": supabase_key,
         "Content-Type": file.mimetype or "image/png",
         "x-upsert": "true"
     }
-    
+
     try:
         resp = requests.post(upload_url, headers=headers, data=file_data, timeout=30)
         if resp.status_code == 200:
@@ -103,24 +103,24 @@ def _delete_from_supabase(profile_picture_url: str) -> bool:
     supabase_url = os.environ.get('SUPABASE_URL')
     supabase_key = os.environ.get('SUPABASE_KEY')
     supabase_bucket = os.environ.get('SUPABASE_STORAGE_BUCKET', 'HiveFlow-assets')
-    
+
     if not supabase_url or not supabase_key or not profile_picture_url:
         return False
-        
+
     supabase_url = supabase_url.rstrip('/')
     prefix = f"{supabase_url}/storage/v1/object/public/{supabase_bucket}/"
-    
+
     if not profile_picture_url.startswith(prefix):
         return False
-        
+
     file_path = profile_picture_url[len(prefix):]
     delete_url = f"{supabase_url}/storage/v1/object/{supabase_bucket}/{file_path}"
-    
+
     headers = {
         "Authorization": f"Bearer {supabase_key}",
         "apikey": supabase_key,
     }
-    
+
     try:
         resp = requests.delete(delete_url, headers=headers, timeout=30)
         if resp.status_code == 200:
@@ -620,10 +620,10 @@ def profile():
     total_tasks = len(my_tasks)
     completed_tasks = sum(1 for t in my_tasks if t.status == 'Completed')
     orgs_joined = len(current_user.org_memberships)
-    
+
     # Calculate tasks due today (not completed)
     due_today = sum(1 for t in my_tasks if t.deadline == today and t.status != 'Completed')
-    
+
     # --- Activity Log and Streaks ---
     # The heatmap tracks ALL tasks completed (both personal and team tasks)
     overall_tasks = Task.query.filter(
@@ -682,13 +682,13 @@ def profile():
     # Generate 53 weeks of activity blocks (371 days) ending on today's week saturday
     # Let's align start_date to the Sunday of 52 weeks ago
     start_date = today - timedelta(days=364 + (today.weekday() + 1) % 7)
-    
+
     flat_days = []
     current_date = start_date
     while current_date <= today:
         date_str = current_date.isoformat()
         count = activity_counts.get(date_str, 0)
-        
+
         # Level mapping: 0, 1, 2, 3, 4
         if count == 0:
             level = 0
@@ -700,7 +700,7 @@ def profile():
             level = 3
         else:
             level = 4
-            
+
         flat_days.append({
             'date': date_str,
             'count': count,
@@ -710,10 +710,10 @@ def profile():
             'month': current_date.strftime('%b') if current_date.day == 1 or current_date == start_date else ''
         })
         current_date += timedelta(days=1)
-        
-    return render_template('profile.html', 
-                           total_tasks=total_tasks, 
-                           completed_tasks=completed_tasks, 
+
+    return render_template('profile.html',
+                           total_tasks=total_tasks,
+                           completed_tasks=completed_tasks,
                            orgs_joined=orgs_joined,
                            due_today=due_today,
                            streak=streak,
@@ -754,9 +754,9 @@ def profile_update():
     # Update basic info
     if name:
         current_user.name = name
-        
+
     remove_picture = request.form.get('remove_picture') == 'true'
-    
+
     if remove_picture:
         if current_user.profile_picture and current_user.profile_picture != 'default.png':
             if current_user.profile_picture.startswith('http://') or current_user.profile_picture.startswith('https://'):
@@ -805,7 +805,7 @@ def profile_update():
                                 os.remove(old_file_path)
                             except Exception as e:
                                 print(f"[LOCAL DELETE EXCEPTION] {e}")
-                
+
                 current_user.profile_picture = cloud_url
             else:
                 # Fall back to local filesystem storage
@@ -827,7 +827,7 @@ def profile_update():
                 file_path = os.path.join(upload_folder, unique_filename)
                 file.save(file_path)
                 current_user.profile_picture = unique_filename
-    
+
     if email and email != current_user.email:
         existing = User.query.filter_by(email=email).first()
         if existing:
@@ -847,7 +847,7 @@ def profile_update():
         if pw_error:
             flash(pw_error, 'danger')
             return redirect(request.referrer or url_for('tasks.view_tasks'))
-        
+
         current_user.set_password(new_password)
         flash('Profile and password updated successfully.', 'success')
     else:

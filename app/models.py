@@ -8,7 +8,7 @@ import json
 
 @login_manager.user_loader
 def load_user(user_id):
-    return User.query.get(int(user_id))
+    return db.session.get(User, int(user_id))
 
 class User(UserMixin, db.Model):
     id = db.Column(db.Integer, primary_key=True)
@@ -65,6 +65,7 @@ class Task(db.Model):
     status = db.Column(db.String(20), default="Pending", index=True)
 
     priority = db.Column(db.String(20), default="Medium", index=True)
+    category = db.Column(db.String(50), nullable=True, index=True)
     deadline = db.Column(db.Date, nullable=True)
     time_slot = db.Column(db.Time, nullable=True)
 

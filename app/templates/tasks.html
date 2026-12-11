@@ -1,314 +1,39 @@
 {% extends "base.html" %}
-{% from 'components/ui.html' import stat_card, badge, icon_button, modal, empty_state %}
-{% block title %}Your Tasks — HiveFlow{% endblock %}
-
+{% from 'components/ui.html' import badge, empty_state %}
+{% block title %}My Tasks - HiveFlow{% endblock %}
 {% block content %}
-{% set _user_name = current_user.name or current_user.username or 'there' %}
-{% set _open_count = pending_count + working_count %}
-
-<!-- Header -->
-<div class="tasks-head">
-    <div>
-        <h1 id="greeting-text" data-name="{{ _user_name }}" style="font-size:var(--fs-2xl);font-weight:var(--fw-bold);color:var(--text);letter-spacing:-0.01em;">Hello, {{ _user_name }}!</h1>
-        <p style="color:var(--text-muted);font-size:var(--fs-base);margin-top:4px;">
-            {% if total_count == 0 %}
-                {% if show_all %}No tasks yet — add one below to get started.
-                {% elif is_today %}A fresh start awaits — add your first task below.
-                {% else %}Nothing scheduled for {{ day_label }}.{% endif %}
-            {% elif completed_count == total_count %}Every task done. Nice work. 🎉
-            {% else %}
-                {% if show_all %}<strong>{{ _open_count }}</strong> open task{{ '' if _open_count == 1 else 's' }} across all dates.
-                {% elif is_today %}<strong>{{ _open_count }}</strong> task{{ '' if _open_count == 1 else 's' }} left today.
-                {% else %}<strong>{{ _open_count }}</strong> open task{{ '' if _open_count == 1 else 's' }} for {{ day_label }}.{% endif %}
-            {% endif %}
-        </p>
+<section class="task-workspace" x-data="taskEditor()">
+  <header class="workspace-header">
+    <div><p>{{ day_label }}</p><h1>My Tasks</h1></div>
+    <div class="workspace-actions">
+      {% if current_user.google_access_token and current_user.google_refresh_token %}
+      <div class="google-status-wrapper" x-data="{ googleMenuOpen: false }" @click.outside="googleMenuOpen = false">
+        <button type="button" class="ui-btn ui-btn--secondary ui-btn--sm google-status-btn" @click="googleMenuOpen = !googleMenuOpen" :aria-expanded="googleMenuOpen">
+          <span class="google-dot" aria-hidden="true"></span> Google Connected <i data-lucide="chevron-down"></i>
+        </button>
+        <div class="google-dropdown" :class="{ 'open': googleMenuOpen }">
+          <form action="{{ url_for('google.disconnect_google') }}" method="POST" style="margin:0;" data-confirm="Disconnect Google Calendar? Existing task events will no longer sync.">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+            <button type="submit" class="google-disconnect-btn"><i data-lucide="unplug"></i> Disconnect Google</button>
+          </form>
+        </div>
+      </div>
+      {% else %}
+      <a href="{{ url_for('google.connect_google') }}" class="btn-google-connect"><span class="google-icon">G</span> Connect Google</a>
+      {% endif %}
+      <a href="{{ url_for('calendar.my_calendar') }}" class="ui-btn ui-btn--secondary ui-btn--sm"><i data-lucide="calendar-days"></i> Calendar</a>
+      <button type="button" class="ui-btn ui-btn--primary ui-btn--sm" @click="$refs.taskTitle.focus()"><i data-lucide="plus"></i> Add task</button>
     </div>
-    <span class="ui-badge"><i data-lucide="calendar-days"></i> <span id="welcome-date"></span></span>
-</div>
-
-<!-- Stats -->
-{% set pending_pct = ((pending_count / total_count) * 100) | round | int if total_count else 0 %}
-{% set working_pct = ((working_count / total_count) * 100) | round | int if total_count else 0 %}
-<div class="task-stats-grid">
-    {{ stat_card('Total', total_count, icon='layers', pct=completion_pct) }}
-    {{ stat_card('Pending', pending_count, icon='circle', pct=pending_pct) }}
-    {{ stat_card('In Progress', working_count, icon='zap', pct=working_pct) }}
-    {{ stat_card('Completed', completed_count, icon='check-circle-2', pct=completion_pct) }}
-</div>
-
-<div class="ui-card" x-data="taskEditor()">
-
-    <!-- Workspace header -->
-    <div class="tasks-head" style="margin-bottom:var(--space-4);">
-        <h2 style="font-size:var(--fs-lg);font-weight:var(--fw-semibold);color:var(--text);">Workspace Tasks</h2>
-        {% if current_user.google_access_token %}
-        <div class="ui-dropdown" x-data="{ open: false }">
-            <button type="button" class="ui-btn ui-btn--secondary ui-btn--sm" @click="open=!open" @click.outside="open=false">
-                <span style="width:8px;height:8px;border-radius:50%;background:var(--success);display:inline-block;"></span>
-                Google Connected <i data-lucide="chevron-down"></i>
-            </button>
-            <div class="ui-dropdown-menu" x-show="open" x-cloak>
-                <form action="{{ url_for('google.disconnect_google') }}" method="POST"
-                      data-confirm="Disconnect Google Calendar? Existing events stay, but new tasks won't sync until you reconnect.">
-                    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}"/>
-                    <button type="submit" class="ui-dropdown-item danger"><i data-lucide="unplug"></i> Disconnect Google</button>
-                </form>
-            </div>
-        </div>
-        {% else %}
-        <a href="{{ url_for('google.connect_google') }}" class="ui-btn ui-btn--secondary ui-btn--sm">
-            <i data-lucide="calendar"></i> Connect Google
-        </a>
-        {% endif %}
-    </div>
-
-    <!-- Add task omnibar -->
-    <form action="{{ url_for('tasks.add_task') }}" method="POST" class="ui-card ui-card--sm omni"
-          x-data="{ expanded: false }" @click.outside="if (!$refs.omniTitle.value.trim()) expanded=false">
-        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}"/>
-        <div class="omni-top">
-            <i data-lucide="plus"></i>
-            <input type="text" name="title" x-ref="omniTitle" placeholder="What needs to be done?" required maxlength="100" autocomplete="off" @focus="expanded=true">
-            <button type="submit" class="ui-btn ui-btn--primary ui-btn--sm" x-show="expanded" x-cloak>Add task</button>
-        </div>
-        <div class="omni-more" x-show="expanded" x-cloak>
-            <textarea class="ui-textarea" name="description" rows="2" placeholder="Add details or notes…"></textarea>
-            <div class="omni-row">
-                <select class="ui-select" name="priority" style="max-width:140px;">
-                    <option value="Low">Low</option>
-                    <option value="Medium" selected>Medium</option>
-                    <option value="High">High</option>
-                </select>
-                <input class="ui-input" type="date" name="deadline" style="max-width:170px;">
-                <input class="ui-input" type="time" name="time_slot" style="max-width:140px;">
-            </div>
-        </div>
-    </form>
-
-    <!-- View controls -->
-    <div class="task-controls" x-data="{ filters: false, exportOpen: false, custom: false }">
-        <div class="task-controls-left">
-            {% if not show_all %}
-            {{ icon_button('chevron-left', href=url_for('tasks.view_tasks', date=prev_date, **nav_args), title='Previous day') }}
-            {% endif %}
-            <span class="cur-day"><i data-lucide="calendar"></i> {{ day_label }}</span>
-            {% if not show_all %}
-            {{ icon_button('chevron-right', href=url_for('tasks.view_tasks', date=next_date, **nav_args), title='Next day') }}
-            {% endif %}
-            <form method="GET" action="{{ url_for('tasks.view_tasks') }}" style="margin:0;">
-                {% for k, v in nav_args.items() %}<input type="hidden" name="{{ k }}" value="{{ v }}">{% endfor %}
-                <label class="ui-icon-btn" title="Jump to date" style="position:relative;overflow:hidden;">
-                    <i data-lucide="calendar-days"></i>
-                    <input type="date" name="date" value="{{ date_filter or '' }}" onchange="this.form.submit()" style="position:absolute;inset:0;opacity:0;cursor:pointer;">
-                </label>
-            </form>
-            {% if not is_today %}<a href="{{ url_for('tasks.view_tasks', **nav_args) }}" class="ui-btn ui-btn--ghost ui-btn--sm">Today</a>{% endif %}
-            {% if show_all %}<a href="{{ url_for('tasks.view_tasks', **nav_args) }}" class="ui-btn ui-btn--ghost ui-btn--sm">Exit All</a>
-            {% else %}<a href="{{ url_for('tasks.view_tasks', date='all', **nav_args) }}" class="ui-btn ui-btn--ghost ui-btn--sm">Show All</a>{% endif %}
-        </div>
-        <div class="task-controls-right">
-            <button type="button" class="ui-btn ui-btn--secondary ui-btn--sm" @click="filters=!filters"><i data-lucide="filter"></i> Filters</button>
-            {% if tasks %}
-            <button type="button" class="ui-btn ui-btn--secondary ui-btn--sm" @click="exportOpen=!exportOpen"><i data-lucide="download"></i> Export</button>
-            {% endif %}
-        </div>
-
-        <!-- Filter panel -->
-        <div class="filter-row" x-show="filters" x-cloak style="width:100%;">
-            <form method="GET" action="{{ url_for('tasks.view_tasks') }}" class="filter-row" style="margin:0;border:none;padding:0;width:100%;">
-                <input class="ui-input" type="text" name="q" placeholder="Search tasks…" value="{{ search or '' }}" style="max-width:240px;">
-                <select class="ui-select" name="status" style="max-width:150px;">
-                    <option value="all">All status</option>
-                    <option value="Pending" {% if status_filter=='Pending' %}selected{% endif %}>Pending</option>
-                    <option value="Working" {% if status_filter=='Working' %}selected{% endif %}>Working</option>
-                    <option value="Completed" {% if status_filter=='Completed' %}selected{% endif %}>Completed</option>
-                </select>
-                <select class="ui-select" name="priority" style="max-width:150px;">
-                    <option value="all">All priority</option>
-                    <option value="Low" {% if priority_filter=='Low' %}selected{% endif %}>Low</option>
-                    <option value="Medium" {% if priority_filter=='Medium' %}selected{% endif %}>Medium</option>
-                    <option value="High" {% if priority_filter=='High' %}selected{% endif %}>High</option>
-                </select>
-                <input type="hidden" name="date" value="{{ date_filter if not show_all else 'all' }}">
-                <button type="submit" class="ui-btn ui-btn--primary ui-btn--sm">Apply</button>
-                {% if search or status_filter != 'all' or priority_filter != 'all' %}
-                <a href="{{ url_for('tasks.view_tasks') }}" class="ui-btn ui-btn--danger ui-btn--sm">Reset</a>
-                {% endif %}
-            </form>
-        </div>
-
-        <!-- Export panel -->
-        {% if tasks %}
-        <div class="export-row" x-show="exportOpen" x-cloak style="width:100%;">
-            <span style="font-size:var(--fs-sm);color:var(--text-muted);">Export:</span>
-            <a href="{{ url_for('tasks.export_csv', range='7') }}" class="ui-btn ui-btn--ghost ui-btn--sm">Last 7 days</a>
-            <a href="{{ url_for('tasks.export_csv', range='15') }}" class="ui-btn ui-btn--ghost ui-btn--sm">Last 15 days</a>
-            <a href="{{ url_for('tasks.export_csv', range='30') }}" class="ui-btn ui-btn--ghost ui-btn--sm">1 month</a>
-            <a href="{{ url_for('tasks.export_csv', range='all') }}" class="ui-btn ui-btn--ghost ui-btn--sm">All tasks</a>
-            <button type="button" class="ui-btn ui-btn--secondary ui-btn--sm" @click="custom=!custom">Custom range</button>
-            <span x-show="custom" x-cloak style="display:inline-flex;align-items:center;gap:8px;">
-                <input class="ui-input" type="date" id="export-start" style="max-width:160px;">
-                <span style="color:var(--text-muted);font-size:var(--fs-sm);">to</span>
-                <input class="ui-input" type="date" id="export-end" style="max-width:160px;">
-                <button type="button" class="ui-btn ui-btn--primary ui-btn--sm" onclick="exportCustomCSV()"><i data-lucide="download"></i> Download</button>
-            </span>
-        </div>
-        {% endif %}
-    </div>
-
-    <!-- Action bar -->
-    {% if tasks %}
-    <div style="display:flex;align-items:center;justify-content:space-between;margin:var(--space-4) 0 var(--space-3);">
-        <span style="font-size:var(--fs-sm);color:var(--text-muted);">{{ tasks|length }} task{{ '' if tasks|length == 1 else 's' }}</span>
-        <form method="POST" action="{{ url_for('tasks.clear_tasks') }}" style="margin:0;"
-              data-confirm="Clear ALL your personal tasks? This deletes every personal task and cannot be undone.">
-            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}"/>
-            <button type="submit" class="ui-btn ui-btn--danger ui-btn--sm"><i data-lucide="trash-2"></i> Clear all</button>
-        </form>
-    </div>
-
-    <!-- Task list -->
-    <div class="tasklist">
-        {% for task in tasks %}
-        <div class="task-row {{ 'done' if task.status == 'Completed' else '' }}">
-            <div class="task-row-main" data-id="{{ task.id }}" data-title="{{ task.title }}" data-description="{{ task.description or '' }}" data-priority="{{ task.priority }}" data-deadline="{{ task.deadline or '' }}" data-time="{{ task.time_slot or '' }}" @click="openEdit($event.currentTarget.dataset)" title="View & edit">
-                <div class="task-row-title">{{ task.title }}</div>
-                <div class="task-row-meta">
-                    {% if show_all and task.deadline %}<span class="m"><i data-lucide="calendar"></i>{{ task.deadline.strftime('%b %d, %Y') }}</span>{% endif %}
-                    {% if task.time_slot %}<span class="m"><i data-lucide="clock"></i>{{ task.time_slot.strftime('%I:%M %p') }}</span>{% endif %}
-                    <span class="task-row-badges">
-                        {% if task.status == 'Pending' %}{{ badge('Pending') }}
-                        {% elif task.status == 'Working' %}{{ badge('Working', 'info') }}
-                        {% else %}{{ badge('Completed', 'success') }}{% endif %}
-                        {% if task.priority == 'Low' %}{{ badge('Low') }}
-                        {% elif task.priority == 'Medium' %}{{ badge('Medium', 'warning') }}
-                        {% else %}{{ badge('High', 'danger') }}{% endif %}
-                    </span>
-                </div>
-            </div>
-            <div class="task-row-actions">
-                <form action="{{ url_for('tasks.toggle_status', task_id=task.id) }}" method="POST" style="margin:0;">
-                    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}"/>
-                    <input type="hidden" name="next" value="{{ request.url }}"/>
-                    {{ icon_button('arrow-right', type='submit', title='Advance status') }}
-                </form>
-                <form action="{{ url_for('tasks.delete_task', task_id=task.id) }}" method="POST" style="margin:0;"
-                      data-confirm="Delete this task? This cannot be undone.">
-                    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}"/>
-                    <input type="hidden" name="next" value="{{ request.url }}"/>
-                    {{ icon_button('trash-2', variant='danger', type='submit', title='Delete task') }}
-                </form>
-            </div>
-        </div>
-        {% endfor %}
-    </div>
-    {% else %}
-    {% call empty_state('check-circle-2', "You're all caught up!", 'Enjoy your free time, or add a new task above to get started.') %}{% endcall %}
-    {% endif %}
-
-    <!-- Edit modal -->
-    {% call modal('open', 'Edit task') %}
-    <form method="POST" :action="action">
-        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}"/>
-        <input type="hidden" name="next" value="{{ request.url }}"/>
-        <div class="ui-field">
-            <label class="ui-field-label" for="edit-title">Title</label>
-            <input class="ui-input" type="text" id="edit-title" name="title" x-model="title" required maxlength="100">
-        </div>
-        <div class="ui-field">
-            <label class="ui-field-label" for="edit-description">Description</label>
-            <textarea class="ui-textarea" id="edit-description" name="description" rows="3" x-model="description"></textarea>
-        </div>
-        <div class="omni-row">
-            <div class="ui-field" style="flex:1;">
-                <label class="ui-field-label">Priority</label>
-                <select class="ui-select" name="priority" x-model="priority">
-                    <option value="Low">Low</option><option value="Medium">Medium</option><option value="High">High</option>
-                </select>
-            </div>
-            <div class="ui-field" style="flex:1;">
-                <label class="ui-field-label">Deadline</label>
-                <input class="ui-input" type="date" name="deadline" x-model="deadline">
-            </div>
-            <div class="ui-field" style="flex:1;">
-                <label class="ui-field-label">Time</label>
-                <input class="ui-input" type="time" name="time_slot" x-model="time">
-            </div>
-        </div>
-        <div style="display:flex;justify-content:flex-end;gap:var(--space-2);margin-top:var(--space-2);">
-            <button type="button" class="ui-btn ui-btn--ghost" @click="open=false">Cancel</button>
-            <button type="submit" class="ui-btn ui-btn--primary"><i data-lucide="check"></i> Save changes</button>
-        </div>
-    </form>
-    {% endcall %}
-</div>
-
+  </header>
+  <form action="{{ url_for('tasks.add_task') }}" method="POST" class="quick-task-form"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><i data-lucide="plus"></i><input x-ref="taskTitle" name="title" maxlength="100" required autocomplete="off" placeholder="Add a task"><input type="date" name="deadline" aria-label="Due date"><select name="priority" aria-label="Priority"><option>Low</option><option selected>Medium</option><option>High</option></select><input name="category" maxlength="50" placeholder="Category" aria-label="Category"><button class="icon-submit" title="Add task" aria-label="Add task"><i data-lucide="arrow-up"></i></button></form>
+  <div class="task-toolbar"><div class="day-switcher">{% if not show_all %}<a href="{{ url_for('tasks.view_tasks', date=prev_date, **nav_args) }}" class="icon-control" title="Previous day"><i data-lucide="chevron-left"></i></a>{% endif %}<strong>{{ day_label }}</strong>{% if not show_all %}<a href="{{ url_for('tasks.view_tasks', date=next_date, **nav_args) }}" class="icon-control" title="Next day"><i data-lucide="chevron-right"></i></a>{% endif %}</div><div class="task-toolbar-actions"><form action="{{ url_for('tasks.complete_all') }}" method="POST"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><button class="text-action">Mark all done</button></form><a class="text-action" href="{{ url_for('tasks.archive') }}">Archive</a>{% if show_all %}<a class="text-action" href="{{ url_for('tasks.view_tasks') }}">Today</a>{% else %}<a class="text-action" href="{{ url_for('tasks.view_tasks', date='all', **nav_args) }}">Show all</a>{% endif %}</div></div>
+  <form method="GET" class="task-filter-row"><input type="search" name="q" value="{{ search }}" placeholder="Search tasks" aria-label="Search tasks"><select name="priority" aria-label="Filter priority"><option value="all">All priorities</option>{% for value in ['Low', 'Medium', 'High'] %}<option value="{{ value }}" {% if priority_filter == value %}selected{% endif %}>{{ value }}</option>{% endfor %}</select><input type="hidden" name="date" value="{{ date_filter if not show_all else 'all' }}"><button type="submit" class="icon-control" title="Apply filters" aria-label="Apply filters"><i data-lucide="filter"></i></button></form>
+  <div class="task-list">{% for task in tasks %}<article class="compact-task-row"><form action="{{ url_for('tasks.mark_complete', task_id=task.id) }}" method="POST"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><input type="hidden" name="next" value="{{ request.url }}"><button class="task-checkbox" title="Mark complete" aria-label="Mark {{ task.title }} complete"></button></form><button type="button" class="task-copy" @click="openEdit({id: '{{ task.id }}', title: {{ task.title|tojson }}, description: {{ (task.description or '')|tojson }}, priority: '{{ task.priority }}', category: {{ (task.category or '')|tojson }}, deadline: '{{ task.deadline or '' }}', time: '{{ task.time_slot or '' }}'})"><span class="task-title">{{ task.title }}</span><span class="task-meta">{% if task.description %}<span>{{ task.description }}</span>{% endif %}{% if task.deadline %}<span><i data-lucide="calendar"></i>{{ task.deadline.strftime('%b %d') }}</span>{% endif %}{% if task.time_slot %}<span><i data-lucide="clock"></i>{{ task.time_slot.strftime('%I:%M %p') }}</span>{% endif %}</span></button><div class="task-badges">{{ badge(task.priority, 'danger' if task.priority == 'High' else 'warning' if task.priority == 'Medium' else '') }}{% if task.category %}<span class="category-badge">{{ task.category }}</span>{% endif %}</div><div class="task-row-tools"><button type="button" class="icon-control" @click="openEdit({id: '{{ task.id }}', title: {{ task.title|tojson }}, description: {{ (task.description or '')|tojson }}, priority: '{{ task.priority }}', category: {{ (task.category or '')|tojson }}, deadline: '{{ task.deadline or '' }}', time: '{{ task.time_slot or '' }}'})" title="Edit task"><i data-lucide="pencil"></i></button><details class="task-menu"><summary class="icon-control" title="More actions"><i data-lucide="more-horizontal"></i></summary><form action="{{ url_for('tasks.delete_task', task_id=task.id) }}" method="POST" data-confirm="Delete this task? This cannot be undone."><input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><input type="hidden" name="next" value="{{ request.url }}"><button><i data-lucide="trash-2"></i> Delete</button></form></details></div></article>{% else %}{% call empty_state('check-circle-2', "You're all caught up", 'Add a task above, or review completed work in the archive.') %}{% endcall %}{% endfor %}</div>
+  <footer class="progress-strip"><span>{{ tasks|length }} open</span><div><span style="width:{{ completion_pct }}%"></span></div><span>{{ completed_count }} completed</span></footer>
+  <div class="task-edit-overlay" x-show="open" x-cloak @keydown.escape.window="open=false"><form method="POST" class="task-edit-panel" :action="action" @click.outside="open=false"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><input type="hidden" name="next" value="{{ request.url }}"><header><h2>Edit task</h2><button type="button" class="icon-control" @click="open=false"><i data-lucide="x"></i></button></header><label>Title<input class="ui-input" name="title" x-model="title" maxlength="100" required></label><label>Description<textarea class="ui-textarea" name="description" x-model="description" rows="3"></textarea></label><div class="edit-grid"><label>Due date<input class="ui-input" type="date" name="deadline" x-model="deadline"></label><label>Time<input class="ui-input" type="time" name="time_slot" x-model="time"></label><label>Priority<select class="ui-select" name="priority" x-model="priority"><option>Low</option><option>Medium</option><option>High</option></select></label><label>Category<input class="ui-input" name="category" x-model="category" maxlength="50"></label></div><footer><button type="button" class="ui-btn ui-btn--ghost" @click="open=false">Cancel</button><button class="ui-btn ui-btn--primary">Save changes</button></footer></form></div>
+</section>
 <style>
-@keyframes spin { 100% { transform: rotate(360deg); } }
-.spin { animation: spin 1s linear infinite; }
-.tasks-head { display:flex; align-items:flex-start; justify-content:space-between; gap:var(--space-3); margin-bottom:var(--space-5); flex-wrap:wrap; }
-.task-stats-grid { display:grid; grid-template-columns:repeat(4,1fr); gap:var(--space-4); margin-bottom:var(--space-6); }
-.omni { margin-bottom:var(--space-5); }
-.omni-top { display:flex; align-items:center; gap:var(--space-3); }
-.omni-top > i { width:18px; height:18px; color:var(--text-muted); flex-shrink:0; }
-.omni-top input[name=title] { flex:1; min-width:0; border:none; background:none; color:var(--text); font-size:var(--fs-md); outline:none; padding:6px 0; }
-.omni-more { margin-top:var(--space-4); display:flex; flex-direction:column; gap:var(--space-3); }
-.omni-row { display:flex; gap:var(--space-3); flex-wrap:wrap; align-items:flex-end; }
-.task-controls { display:flex; align-items:center; justify-content:space-between; gap:var(--space-3); flex-wrap:wrap; }
-.task-controls-left, .task-controls-right { display:flex; align-items:center; gap:var(--space-2); flex-wrap:wrap; }
-.cur-day { display:inline-flex; align-items:center; gap:6px; font-weight:var(--fw-semibold); color:var(--text); font-size:var(--fs-sm); padding:0 var(--space-2); }
-.cur-day i { width:15px; height:15px; }
-.filter-row, .export-row { display:flex; gap:var(--space-2); flex-wrap:wrap; align-items:center; margin-top:var(--space-3); padding-top:var(--space-3); border-top:1px solid var(--border); }
-.tasklist { display:flex; flex-direction:column; gap:var(--space-2); margin-top:var(--space-2); }
-.task-row { display:flex; align-items:center; gap:var(--space-3); padding:var(--space-3) var(--space-4); border:1px solid var(--border); border-radius:var(--radius); background:var(--surface); transition:border-color var(--transition); }
-.task-row:hover { border-color:var(--border-strong); }
-.task-row.done .task-row-title { color:var(--text-muted); text-decoration:line-through; }
-.task-row-main { flex:1; min-width:0; cursor:pointer; }
-.task-row-title { font-weight:var(--fw-semibold); color:var(--text); font-size:var(--fs-md); }
-.task-row-meta { display:flex; align-items:center; gap:var(--space-3); margin-top:5px; flex-wrap:wrap; }
-.task-row-meta .m { display:inline-flex; align-items:center; gap:4px; font-size:var(--fs-xs); color:var(--text-muted); }
-.task-row-meta .m i { width:13px; height:13px; }
-.task-row-badges { display:flex; align-items:center; gap:6px; }
-.task-row-actions { display:flex; align-items:center; gap:4px; flex-shrink:0; }
-@media (max-width:720px) { .task-stats-grid { grid-template-columns:repeat(2,1fr); } }
+.task-workspace{max-width:1000px;margin:auto;padding-bottom:32px}.workspace-header,.task-toolbar,.compact-task-row,.progress-strip{display:flex;align-items:center}.workspace-header{justify-content:space-between;gap:16px;margin:6px 0 20px}.workspace-header h1{font-size:24px;margin:0;color:var(--text)}.workspace-header p{margin:0 0 4px;color:var(--text-muted);font-size:13px}.workspace-actions,.task-toolbar-actions,.day-switcher,.task-row-tools,.task-badges{display:flex;align-items:center;gap:8px}.quick-task-form{display:grid;grid-template-columns:auto minmax(160px,1fr) 145px 110px 125px auto;gap:8px;align-items:center;padding:10px 12px;border:1px solid var(--border);border-radius:8px;background:var(--surface);margin-bottom:18px}.quick-task-form>i{width:18px;color:var(--accent)}.quick-task-form input,.quick-task-form select{min-width:0;border:0;background:transparent;color:var(--text);font:inherit;outline:none}.quick-task-form input[type=date],.quick-task-form select{border-left:1px solid var(--border);padding-left:10px;font-size:13px}.icon-submit,.icon-control{display:inline-flex;align-items:center;justify-content:center;width:32px;height:32px;border:1px solid var(--border);border-radius:6px;background:var(--surface);color:var(--text);cursor:pointer}.icon-submit{background:var(--accent);border-color:var(--accent);color:var(--on-accent)}.icon-submit i,.icon-control i{width:16px}.task-toolbar{justify-content:space-between;border-bottom:1px solid var(--border);padding-bottom:12px;margin-bottom:10px}.day-switcher strong{font-size:13px;color:var(--text)}.text-action{border:0;background:none;color:var(--text-secondary);font:600 13px inherit;text-decoration:none;cursor:pointer;padding:4px}.text-action:hover{color:var(--accent)}.task-filter-row{display:flex;justify-content:flex-end;gap:8px;margin:0 0 10px}.task-filter-row input,.task-filter-row select{border:1px solid var(--border);border-radius:6px;background:var(--surface);color:var(--text);padding:7px 9px;font:13px inherit}.task-list{border-top:1px solid var(--border)}.compact-task-row{gap:12px;min-height:64px;padding:10px 4px;border-bottom:1px solid var(--border)}.task-checkbox{width:18px;height:18px;border:1.5px solid var(--text-muted);border-radius:4px;background:transparent;cursor:pointer}.task-copy{flex:1;min-width:0;text-align:left;border:0;background:none;padding:0;cursor:pointer;color:inherit}.task-title{display:block;color:var(--text);font-weight:650;font-size:14px}.task-meta{display:flex;gap:10px;margin-top:4px;color:var(--text-muted);font-size:12px;white-space:nowrap;overflow:hidden}.task-meta span{overflow:hidden;text-overflow:ellipsis}.task-meta i{width:12px;vertical-align:-2px;margin-right:3px}.category-badge{border:1px solid var(--border);border-radius:4px;padding:3px 6px;font-size:11px;color:var(--text-secondary)}.task-menu{position:relative}.task-menu summary{list-style:none}.task-menu summary::-webkit-details-marker{display:none}.task-menu form{position:absolute;right:0;top:38px;z-index:4;padding:4px;border:1px solid var(--border);border-radius:6px;background:var(--surface-solid);box-shadow:var(--shadow-md)}.task-menu form button{display:flex;align-items:center;gap:6px;border:0;background:none;color:var(--danger);padding:7px 9px;cursor:pointer;font:13px inherit}.task-menu form i{width:14px}.progress-strip{gap:12px;margin-top:18px;color:var(--text-muted);font-size:12px}.progress-strip>div{height:5px;flex:1;background:var(--surface-hover);border-radius:4px;overflow:hidden}.progress-strip>div span{display:block;height:100%;background:var(--accent)}.task-edit-overlay{position:fixed;inset:0;z-index:1000;display:flex;align-items:center;justify-content:center;padding:20px;background:var(--overlay)}.task-edit-panel{width:min(520px,100%);padding:22px;background:var(--surface-solid);border:1px solid var(--border);border-radius:8px;box-shadow:var(--shadow-lg)}.task-edit-panel header,.task-edit-panel footer{display:flex;justify-content:space-between;align-items:center}.task-edit-panel header{margin-bottom:18px}.task-edit-panel h2{font-size:18px;margin:0;color:var(--text)}.task-edit-panel label{display:block;margin-bottom:13px;color:var(--text-secondary);font-size:12px;font-weight:700}.task-edit-panel label input,.task-edit-panel label textarea,.task-edit-panel label select{margin-top:6px}.edit-grid{display:grid;grid-template-columns:1fr 1fr;gap:12px}.task-edit-panel footer{justify-content:flex-end;gap:8px;margin-top:8px}@media(max-width:720px){.quick-task-form{grid-template-columns:auto 1fr auto}.quick-task-form input[type=date],.quick-task-form select,.quick-task-form input[name=category],.workspace-actions .ui-btn--secondary,.task-filter-row select,.task-badges{display:none}.task-toolbar{align-items:flex-start;flex-direction:column}.edit-grid{grid-template-columns:1fr}}
 </style>
-
-<script>
-    function taskEditor() {
-        return {
-            open: false, action: '', title: '', description: '', priority: 'Medium', deadline: '', time: '',
-            openEdit(ds) {
-                this.action = '/edit/' + ds.id;
-                this.title = ds.title || '';
-                this.description = ds.description || '';
-                this.priority = ds.priority || 'Medium';
-                this.deadline = ds.deadline || '';
-                this.time = ds.time || '';
-                this.open = true;
-            }
-        };
-    }
-
-    function exportCustomCSV() {
-        var start = document.getElementById('export-start').value;
-        var end = document.getElementById('export-end').value;
-        if (!start && !end) { showToast('Please select at least a start or end date', 'error'); return; }
-        var url = "{{ url_for('tasks.export_csv') }}?range=custom";
-        if (start) url += '&start=' + start;
-        if (end) url += '&end=' + end;
-        window.location.href = url;
-    }
-
-    /* Dynamic greeting + date */
-    (function () {
-        var greeting = document.getElementById('greeting-text');
-        var dateEl = document.getElementById('welcome-date');
-        if (greeting) {
-            var hour = new Date().getHours();
-            var word = hour < 12 ? 'Good morning' : (hour < 18 ? 'Good afternoon' : 'Good evening');
-            greeting.textContent = word + ', ' + ((greeting.dataset.name || '').trim() || 'there') + '!';
-        }
-        if (dateEl) dateEl.textContent = new Date().toLocaleDateString(undefined, { weekday: 'long', month: 'short', day: 'numeric' });
-    })();
-</script>
+<script>function taskEditor(){return{open:false,action:'',title:'',description:'',priority:'Medium',category:'',deadline:'',time:'',openEdit(t){this.action='/edit/'+t.id;this.title=t.title||'';this.description=t.description||'';this.priority=t.priority||'Medium';this.category=t.category||'';this.deadline=t.deadline||'';this.time=t.time||'';this.open=true;this.$nextTick(()=>lucide.createIcons())}}}</script>
 {% endblock %}

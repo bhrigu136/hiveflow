@@ -40,8 +40,11 @@
                 <div class="progress-fill" style="width: {{ stats.get('pct', 0) }}%;"></div>
             </div>
             <div class="plan-card-actions" onclick="event.stopPropagation();">
-                <a href="{{ url_for('tracker.dashboard', plan_id=plan.id) }}" class="tracker-btn tracker-btn--sm">
-                    Open
+                <a href="{{ url_for('tracker.planner', plan_id=plan.id) }}" class="tracker-btn tracker-btn--sm" style="background:#4f46e5;color:#fff;">
+                    Study Planner
+                </a>
+                <a href="{{ url_for('tracker.dashboard', plan_id=plan.id) }}" class="tracker-btn tracker-btn--outline tracker-btn--sm">
+                    Dashboard
                 </a>
                 <form action="{{ url_for('tracker.delete_plan', plan_id=plan.id) }}" method="POST" style="margin:0;"
                       data-confirm="Delete plan &quot;{{ plan.name }}&quot;? This removes all its data.">
