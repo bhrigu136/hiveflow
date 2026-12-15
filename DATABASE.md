@@ -35,4 +35,8 @@ The migration chain omits model foreign keys on task.source_meeting_id and file_
 
 ## Regression tests
 
-Run `python -m pytest -q tests/test_migrations.py tests/test_backup_sqlite.py`. Set MIGRATION_TEST_POSTGRES_URL to a disposable PostgreSQL database to include PostgreSQL. Tests create and remove unique schemas there. Never supply production credentials. SQLite tests use temporary files. The PostgreSQL CI job exercises both engines.
+Run `python -m pytest -q tests/test_migrations.py tests/test_backup_sqlite.py tests/integration/test_migrated_docs.py`. Set MIGRATION_TEST_POSTGRES_URL to a disposable PostgreSQL database to include PostgreSQL. Tests create and remove unique schemas there. Never supply production credentials. SQLite tests use temporary files. The PostgreSQL CI job exercises both engines.
+
+The fast suite always uses in-memory SQLite, even if TEST_DATABASE_URL is set. The migrated wiki test runs Flask requests against real migrations and checks search, revision snapshots and organization boundaries. PostgreSQL uses full-text search while SQLite uses substring matching.
+
+Run `ruff check app tests scripts` and `python -m pytest -q --cov=app --cov-report=term-missing` from the project root with development dependencies installed. CI keeps the XML coverage report for 14 days.

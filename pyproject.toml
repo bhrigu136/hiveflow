@@ -9,7 +9,6 @@ markers = [
     "unit: pure functions, no app context or database",
     "integration: exercises routes through the test client",
     "security: regression test for a specific SEC-* finding",
-    "xfail_known: marks behaviour for a finding that is still open",
 ]
 
 [tool.coverage.run]

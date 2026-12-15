@@ -381,6 +381,8 @@ def login():
                 )
                 return render_template('login.html', show_resend=True, resend_email=email_or_username)
 
+            # Discard anonymous state before binding the new identity and device.
+            session.clear()
             login_user(user)
             # Record this device/session for the Security page (best-effort)
             try:
@@ -489,6 +491,25 @@ def revoke_other_sessions():
 
 # ─── Forgot Password ────────────────────────────────────
 
+def _deliver_reset_code(app, email):
+    """Run after the redirect is sent so mail latency cannot change the response."""
+    with app.app_context():
+        try:
+            user = User.query.filter_by(email=email).first()
+            if user is None:
+                return
+            name = user.name or user.username
+            code = generate_otp()
+            user.reset_code = code
+            user.reset_code_expiry = datetime.utcnow() + timedelta(minutes=10)
+            db.session.commit()
+            if send_reset_email(email, code, name) != 'sent':
+                app.logger.warning('Password reset email was not delivered')
+        except Exception:
+            db.session.rollback()
+            app.logger.error('Password reset processing failed')
+
+
 @auth_bp.route('/forgot-password', methods=['GET', 'POST'])
 @limiter.limit("3 per minute")
 def forgot_password():
@@ -502,57 +523,12 @@ def forgot_password():
             flash('Please enter your email address.', 'danger')
             return redirect(url_for('auth.forgot_password'))
 
-        user = User.query.filter_by(email=email).first()
-        if not user:
-            # Don't reveal whether email exists (security)
-            flash('If an account with that email exists, a reset code has been sent.', 'info')
-            return redirect(url_for('auth.forgot_password'))
-
-        # Generate OTP
-        code = generate_otp()
-        user.reset_code = code
-        user.reset_code_expiry = datetime.utcnow() + timedelta(minutes=10)
-        db.session.commit()
-
-        # Try to send email
-        email_status = send_reset_email(email, code, user.name or user.username)
-
-        is_production = os.environ.get('FLASK_ENV') == 'production'
-
-        if email_status == 'sent':
-            flash('A reset code has been sent to your email.', 'success')
-        elif email_status == 'failed':
-            if is_production:
-                # Never expose the code in production — log it server-side only
-                current_app.logger.error(
-                    f"[PASSWORD RESET] SMTP failed for {email}. "
-                    f"Code NOT sent. Manual intervention may be needed."
-                )
-                flash(
-                    'We could not send the reset email right now. '
-                    'Please try again in a few minutes or contact support.',
-                    'danger'
-                )
-                return redirect(url_for('auth.forgot_password'))
-            else:
-                # Dev mode only — safe to show the code locally
-                flash(f'[DEV] SMTP failed. Reset code: {code}', 'warning')
-        else:
-            # SMTP not configured at all
-            if is_production:
-                current_app.logger.critical(
-                    '[PASSWORD RESET] SMTP is not configured in production! '
-                    'Set BREVO_API_KEY and MAIL_SENDER env vars.'
-                )
-                flash(
-                    'Password reset is temporarily unavailable. Please contact support.',
-                    'danger'
-                )
-                return redirect(url_for('auth.forgot_password'))
-            else:
-                flash(f'[DEV] SMTP not configured. Reset code: {code}', 'info')
-
-        return redirect(url_for('auth.reset_password', email=email))
+        session['reset_email'] = email
+        flash('If an account exists, check your email for a reset code.', 'info')
+        response = redirect(url_for('auth.reset_password'))
+        app = current_app._get_current_object()
+        response.call_on_close(lambda: _deliver_reset_code(app, email))
+        return response
 
     return render_template('forgot_password.html')
 
@@ -565,10 +541,11 @@ def reset_password():
     if current_user.is_authenticated:
         return redirect(url_for('tasks.view_tasks'))
 
-    email = request.args.get('email', '')
+    email = session.get('reset_email') or request.args.get('email', '')
 
     if request.method == 'POST':
         email = request.form.get('email', '').strip().lower()
+        session['reset_email'] = email
         # Collect OTP digits
         code_digits = [request.form.get(f'code{i}', '') for i in range(1, 7)]
         code = ''.join(code_digits)
@@ -577,23 +554,23 @@ def reset_password():
 
         if not email or not code or not new_password:
             flash('All fields are required.', 'danger')
-            return redirect(url_for('auth.reset_password', email=email))
+            return redirect(url_for('auth.reset_password'))
 
         if new_password != confirm_password:
             flash('Passwords do not match.', 'danger')
-            return redirect(url_for('auth.reset_password', email=email))
+            return redirect(url_for('auth.reset_password'))
 
         pw_error = validate_password(new_password)
         if pw_error:
             flash(pw_error, 'danger')
-            return redirect(url_for('auth.reset_password', email=email))
+            return redirect(url_for('auth.reset_password'))
 
         user = User.query.filter_by(email=email).first()
         if not user or user.reset_code != code:
             flash('Invalid reset code.', 'danger')
-            return redirect(url_for('auth.reset_password', email=email))
+            return redirect(url_for('auth.reset_password'))
 
-        if user.reset_code_expiry and user.reset_code_expiry < datetime.utcnow():
+        if not user.reset_code_expiry or user.reset_code_expiry <= datetime.utcnow():
             flash('Reset code has expired. Please request a new one.', 'danger')
             return redirect(url_for('auth.forgot_password'))
 
@@ -603,6 +580,7 @@ def reset_password():
         user.reset_code_expiry = None
         db.session.commit()
 
+        session.pop('reset_email', None)
         flash('Password reset successful! Please sign in.', 'success')
         return redirect(url_for('auth.login'))
 
@@ -747,13 +725,26 @@ def profile_update():
     new_password = request.form.get('new_password', '')
     confirm_password = request.form.get('confirm_password', '')
 
-    # Update theme preference
-    if theme in ['dark', 'light', 'system']:
-        current_user.theme_preference = theme
+    # Validate the whole request before touching files or ORM state. The
+    # activity logger can commit pending changes even on a redirect.
+    if email and email != current_user.email:
+        existing = User.query.filter_by(email=email).first()
+        if existing:
+            flash('Email already in use.', 'danger')
+            return redirect(request.referrer or url_for('tasks.view_tasks'))
 
-    # Update basic info
-    if name:
-        current_user.name = name
+    changing_password = bool(current_password or new_password or confirm_password)
+    if changing_password:
+        if not current_user.check_password(current_password):
+            flash('Incorrect current password.', 'danger')
+            return redirect(request.referrer or url_for('tasks.view_tasks'))
+        if new_password != confirm_password:
+            flash('New passwords do not match.', 'danger')
+            return redirect(request.referrer or url_for('tasks.view_tasks'))
+        pw_error = validate_password(new_password)
+        if pw_error:
+            flash(pw_error, 'danger')
+            return redirect(request.referrer or url_for('tasks.view_tasks'))
 
     remove_picture = request.form.get('remove_picture') == 'true'
 
@@ -828,26 +819,17 @@ def profile_update():
                 file.save(file_path)
                 current_user.profile_picture = unique_filename
 
-    if email and email != current_user.email:
-        existing = User.query.filter_by(email=email).first()
-        if existing:
-            flash('Email already in use.', 'danger')
-            return redirect(request.referrer or url_for('tasks.view_tasks'))
+    # Update theme preference
+    if theme in ['dark', 'light', 'system']:
+        current_user.theme_preference = theme
+
+    # Update basic info
+    if name:
+        current_user.name = name
+
+    if email:
         current_user.email = email
-
-    # Password update logic
-    if current_password or new_password or confirm_password:
-        if not current_user.check_password(current_password):
-            flash('Incorrect current password.', 'danger')
-            return redirect(request.referrer or url_for('tasks.view_tasks'))
-        if new_password != confirm_password:
-            flash('New passwords do not match.', 'danger')
-            return redirect(request.referrer or url_for('tasks.view_tasks'))
-        pw_error = validate_password(new_password)
-        if pw_error:
-            flash(pw_error, 'danger')
-            return redirect(request.referrer or url_for('tasks.view_tasks'))
-
+    if changing_password:
         current_user.set_password(new_password)
         flash('Profile and password updated successfully.', 'success')
     else:

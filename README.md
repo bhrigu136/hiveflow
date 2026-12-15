@@ -226,7 +226,7 @@ The live demo runs at [hiveflow-nadp.onrender.com](https://hiveflow-nadp.onrende
 
 1. Spin up a PostgreSQL database on your platform.
 2. Copy every variable from your `.env` into the platform's environment settings, and add `DATABASE_URL` pointing at that Postgres.
-3. Set `FLASK_ENV=production`. **This matters** — without it, some development-only behaviour stays switched on, including reset codes being shown on screen.
+3. Set `FLASK_ENV=production`. Configure Brevo for password recovery. Reset codes are never displayed in the browser.
 4. Push. The platform reads `requirements.txt` and starts the app from the `Procfile` with Gunicorn.
 5. Run the [database upgrade](DATABASE.md) once against the intended database before serving traffic.
 

@@ -10,20 +10,19 @@ every authorization result becomes wrong — an outsider silently executes as th
 owner. This was discovered while fixing SEC-004.
 
 Therefore:
-  * `app` and `db_session` push short-lived contexts for SETUP and ASSERTIONS.
+  * Use short-lived app contexts for setup and assertions.
   * Client requests are made with NO app context held, so each request gets its
     own — exactly as in production, where db.session.remove() runs at teardown.
-  * `login_client` verifies the client's identity before returning it, so a
-    regression in isolation fails loudly here rather than silently passing a
-    cross-tenant test.
+  * Verify the signed-in user before testing cross-tenant access.
 
-The database is built with db.create_all(). The DB-01 reconstruction
-(docs/internal/DB01_SCHEMA_RECONSTRUCTION.md) verified this schema differs from
-production only by two unpopulated foreign keys, so it is a faithful stand-in
-for behavioural tests. Migration-correctness tests are separate and deferred
-until the schema baseline lands.
+The fast suite uses a private in-memory SQLite database. The migration_app
+fixture instead provides an empty isolated database for Alembic upgrades.
 """
+import os
+from uuid import uuid4
+
 import pytest
+import sqlalchemy as sa
 
 from app import create_app
 from app.config import TestConfig
@@ -33,13 +32,16 @@ from app.extensions import db as _db
 @pytest.fixture
 def app():
     """A fresh application on an in-memory database, torn down per test."""
-    application = create_app(TestConfig)
+    cfg = TestConfig()
+    cfg.SQLALCHEMY_DATABASE_URI = "sqlite:///:memory:"
+    application = create_app(cfg)
     with application.app_context():
         _db.create_all()
     yield application
     with application.app_context():
         _db.session.remove()
-        _db.drop_all()
+        # Disposing the SQLite memory engine closes and discards this test database.
+        _db.engine.dispose()
 
 
 @pytest.fixture
@@ -60,3 +62,37 @@ def make_client(app):
     def _make():
         return app.test_client()
     return _make
+
+
+@pytest.fixture(params=["sqlite", "postgresql"] if os.getenv("MIGRATION_TEST_POSTGRES_URL")
+                else ["sqlite"])
+def migration_app(request, tmp_path):
+    cfg = TestConfig()
+    cfg.SQLALCHEMY_DATABASE_URI = f"sqlite:///{tmp_path / 'migration.db'}"
+    admin = None
+    if request.param == "postgresql":
+        url = sa.engine.make_url(os.environ["MIGRATION_TEST_POSTGRES_URL"])
+        assert url.get_backend_name() == "postgresql"
+        admin = sa.create_engine(url)
+        schema = "migration_" + uuid4().hex
+        with admin.begin() as conn:
+            conn.execute(sa.schema.CreateSchema(schema))
+        cfg.SQLALCHEMY_DATABASE_URI = url.update_query_dict(
+            {"options": f"-csearch_path={schema}"}
+        ).render_as_string(hide_password=False)
+    try:
+        application = create_app(cfg)
+        with application.app_context():
+            if admin is not None:
+                assert sa.inspect(_db.engine).default_schema_name == schema
+        try:
+            yield application
+        finally:
+            with application.app_context():
+                _db.session.remove()
+                _db.engine.dispose()
+    finally:
+        if admin is not None:
+            with admin.begin() as conn:
+                conn.execute(sa.schema.DropSchema(schema, cascade=True))
+            admin.dispose()

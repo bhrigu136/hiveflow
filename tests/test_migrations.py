@@ -1,6 +1,4 @@
 """Exercise real Alembic revisions independently of the create_all app fixture."""
-import os
-from uuid import uuid4
 
 import pytest
 import sqlalchemy as sa
@@ -10,41 +8,13 @@ from alembic.migration import MigrationContext
 from alembic.util import CommandError
 from flask_migrate import stamp, upgrade
 
-from app import create_app
-from app.config import TestConfig
 from app.extensions import db, migrate
 
 
-@pytest.fixture(params=["sqlite", "postgresql"] if os.getenv("MIGRATION_TEST_POSTGRES_URL")
-                else ["sqlite"])
-def engine(request, tmp_path):
-    cfg = TestConfig()
-    cfg.SQLALCHEMY_DATABASE_URI = f"sqlite:///{tmp_path / 'migration.db'}"
-    admin = None
-    if request.param == "postgresql":
-        url = sa.engine.make_url(os.environ["MIGRATION_TEST_POSTGRES_URL"])
-        assert url.get_backend_name() == "postgresql"
-        admin = sa.create_engine(url)
-        schema = "migration_" + uuid4().hex
-        with admin.begin() as conn:
-            conn.execute(sa.schema.CreateSchema(schema))
-        cfg.SQLALCHEMY_DATABASE_URI = url.update_query_dict(
-            {"options": f"-csearch_path={schema}"}
-        ).render_as_string(hide_password=False)
-    try:
-        with create_app(cfg).app_context():
-            try:
-                if admin is not None:
-                    assert sa.inspect(db.engine).default_schema_name == schema
-                yield db.engine
-            finally:
-                db.session.remove()
-                db.engine.dispose()
-    finally:
-        if admin is not None:
-            with admin.begin() as conn:
-                conn.execute(sa.schema.DropSchema(schema, cascade=True))
-            admin.dispose()
+@pytest.fixture
+def engine(migration_app):
+    with migration_app.app_context():
+        yield db.engine
 
 
 def test_clean_install_and_repeat(engine):

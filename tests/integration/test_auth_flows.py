@@ -1,11 +1,7 @@
-"""Authentication flow tests.
+"""Authentication and account recovery regression tests."""
+from datetime import datetime, timedelta
+from unittest.mock import Mock
 
-Some tests here are xfail(strict=True): they specify the CORRECT behaviour for
-findings that are still open (SEC-006, SEC-007). They are expected to fail now.
-If one starts passing, strict xfail turns that into a suite failure — a prompt
-to remove the marker and treat the finding as fixed. The xfail marker is thus a
-live tracker of the open finding, expressed as an executable spec.
-"""
 import pytest
 
 from app.extensions import db
@@ -86,30 +82,63 @@ class TestLogin:
 
 @pytest.mark.integration
 @pytest.mark.security
-class TestKnownOpenFindings:
-    """Executable specs for findings that are still open. Expected to fail."""
-
-    @pytest.mark.xfail(strict=True,
-                       reason="SEC-007: forgot-password reveals whether an email exists")
-    def test_forgot_password_does_not_leak_account_existence(self, app, client):
+class TestAuthenticationRegressions:
+    @pytest.mark.parametrize("delivery", ["sent", "failed", "unconfigured", "exception"])
+    def test_forgot_password_does_not_leak_account_existence(self, app, monkeypatch, delivery):
         with app.app_context():
-            u = User(username="known", email="known@example.com", email_verified=True)
-            u.set_password("Passw0rd")
-            db.session.add(u)
+            db.session.add(User(username="known", email="known@example.com", password_hash="unused"))
             db.session.commit()
+        sender = Mock(return_value=delivery)
+        if delivery == "exception":
+            sender.side_effect = TimeoutError()
+        monkeypatch.setattr("app.routes.auth.send_reset_email", sender)
+        monkeypatch.setattr("app.routes.auth.generate_otp", lambda: "642957")
+        responses = []
+        for email in ("known@example.com", "absent@example.com"):
+            client = app.test_client()
+            response = client.post("/auth/forgot-password", data={"email": email})
+            responses.append((response.status_code, response.location, response.data))
+            response.close()
+            assert response.status_code == 302
+            assert response.location == "/auth/reset-password"
+            page = client.get(response.location)
+            assert b"If an account exists" in page.data
+            assert b"642957" not in page.data
+            assert email.encode() in page.data
+        assert responses[0] == responses[1]
+        sender.assert_called_once_with("known@example.com", "642957", "known")
 
-        existing = client.post("/auth/forgot-password",
-                               data={"email": "known@example.com"},
-                               follow_redirects=False)
-        missing = client.post("/auth/forgot-password",
-                              data={"email": "absent@example.com"},
-                              follow_redirects=False)
-        # Correct behaviour: identical response regardless of whether the
-        # account exists. Currently the redirect target differs.
-        assert existing.headers.get("Location") == missing.headers.get("Location")
+    def test_reset_code_is_single_use(self, app, client, monkeypatch):
+        with app.app_context():
+            db.session.add(User(username="known", email="known@example.com", password_hash="unused"))
+            db.session.commit()
+        sender = Mock(return_value="sent")
+        monkeypatch.setattr("app.routes.auth.send_reset_email", sender)
+        response = client.post("/auth/forgot-password", data={"email": " KNOWN@example.com "})
+        response.close()
+        code = sender.call_args.args[1]
+        form = {f"code{i}": digit for i, digit in enumerate(code, 1)}
+        form.update(email="known@example.com", new_password="NewPass123", confirm_password="NewPass123")
+        assert client.post("/auth/reset-password", data=form).location == "/auth/login"
+        form.update(new_password="OtherPass123", confirm_password="OtherPass123")
+        assert client.post("/auth/reset-password", data=form).location == "/auth/reset-password"
+        with app.app_context():
+            user = User.query.one()
+            assert user.check_password("NewPass123")
+            assert user.reset_code is None and user.reset_code_expiry is None
 
-    @pytest.mark.xfail(strict=True,
-                       reason="SEC-006: session is not rotated on login (fixation)")
+    @pytest.mark.parametrize("expiry", [None, datetime.utcnow() - timedelta(minutes=1)])
+    def test_missing_or_expired_deadline_rejects_code(self, app, client, expiry):
+        with app.app_context():
+            db.session.add(User(username="known", email="known@example.com", password_hash="unused",
+                                reset_code="123456", reset_code_expiry=expiry))
+            db.session.commit()
+        form = {f"code{i}": str(i) for i in range(1, 7)}
+        form.update(email="known@example.com", new_password="NewPass123", confirm_password="NewPass123")
+        assert client.post("/auth/reset-password", data=form).location == "/auth/forgot-password"
+        with app.app_context():
+            assert User.query.one().password_hash == "unused"
+
     def test_session_rotated_on_login(self, app, client):
         with app.app_context():
             u = User(username="fx", email="fx@example.com", email_verified=True)
@@ -118,12 +147,71 @@ class TestKnownOpenFindings:
             db.session.commit()
 
         with client.session_transaction() as sess:
+            sess["login_session_token"] = "old-token"
             sess["planted"] = "attacker-fixed-value"
 
         client.post("/auth/login",
                     data={"email": "fx@example.com", "password": "Passw0rd"})
 
         with client.session_transaction() as sess:
-            # Correct behaviour: login clears the pre-auth session, so a planted
-            # value does not survive. Currently there is no session.clear().
+            assert sess["_user_id"]
+            assert sess["login_session_token"] != "old-token"
             assert "planted" not in sess
+
+@pytest.mark.integration
+@pytest.mark.security
+def test_verification_resend_rotates_token_and_rejects_expiration(app, client, monkeypatch):
+    mail = Mock(return_value="sent")
+    monkeypatch.setattr("app.routes.auth.send_verification_email", mail)
+    _register(client, "new@example.com")
+    with app.app_context():
+        user = User.query.one()
+        old_token = user.email_verify_token
+        user.email_verify_expiry = datetime.utcnow() - timedelta(minutes=1)
+        db.session.commit()
+    assert client.get(f"/auth/verify-email/{old_token}").location == "/auth/login"
+    client.post("/auth/resend-verification", data={"email": "new@example.com"})
+    with app.app_context():
+        user = User.query.one()
+        token = user.email_verify_token
+        assert token and token != old_token and not user.email_verified
+    assert mail.call_args.args[2].endswith(token)
+    assert b"Invalid or expired" in client.get(f"/auth/verify-email/{old_token}", follow_redirects=True).data
+    assert client.get(f"/auth/verify-email/{token}").location == "/auth/login"
+    with app.app_context():
+        user = User.query.one()
+        assert user.email_verified and user.email_verify_token is None
+    mail.reset_mock()
+    for email in ("missing@example.com", "new@example.com"):
+        client.post("/auth/resend-verification", data={"email": email})
+    mail.assert_not_called()
+
+
+@pytest.mark.integration
+def test_profile_change_requires_password_and_survives_new_session(app, client):
+    from tests.factories import make_user
+
+    with app.app_context():
+        make_user("author")
+        db.session.commit()
+    response = client.post("/auth/login?next=/auth/profile",
+                           data={"email": "author", "password": "Passw0rd"})
+    assert response.location == "/auth/profile"
+    assert client.post("/auth/theme_update", json={"theme": "unknown"}).status_code == 400
+    assert client.post("/auth/theme_update", json={"theme": "system"}).json["theme"] == "system"
+    changes = dict(name="Updated", current_password="wrong", new_password="Changed123",
+                   confirm_password="Changed123", theme="system")
+    client.post("/auth/profile_update", data=changes)
+    with app.app_context():
+        user = User.query.one()
+        assert user.check_password("Passw0rd") and user.name != "Updated"
+    changes["current_password"] = "Passw0rd"
+    client.post("/auth/profile_update", data=changes)
+    client.get("/auth/logout")
+    assert client.get("/auth/profile").status_code == 302
+    response = client.post("/auth/login?next=https://example.org/",
+                           data={"email": "author", "password": "Changed123"})
+    assert response.status_code == 302 and response.location.startswith("/")
+    with app.app_context():
+        user = User.query.one()
+        assert user.name == "Updated" and user.theme_preference == "system"
