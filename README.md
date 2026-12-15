@@ -10,16 +10,6 @@ It started simple. I just wanted a clean place to write down what I had to do th
 
 ---
 
-## ⚠️ Known issue: fresh installs
-
-**`flask db upgrade` does not currently work on a brand-new database.** The migration chain is missing `CREATE TABLE` statements for nine core tables, so the first migration fails against an empty database.
-
-If you're setting up locally right now, see [Setting up locally](#setting-up-locally) for the workaround. A proper fix is the top item on the [roadmap](docs/internal/REFACTORING_ROADMAP.md).
-
-> **TODO:** Remove this section once the schema baseline is repaired (roadmap task E1).
-
----
-
 ## What's in it
 
 ### For yourself
@@ -208,22 +198,15 @@ Everything else is optional — the app degrades gracefully without it. No Pushe
 
 ### 5. Create the database
 
-⚠️ **`flask db upgrade` will fail on an empty database** — see [Known issue](#️-known-issue-fresh-installs).
-
-Until that's fixed, create the schema directly from the models:
+For an empty database, run this from the repository root with your environment configured.
 
 ```bash
-python -c "from app import create_app; from app.extensions import db; \
-app = create_app(); app.app_context().push(); db.create_all()"
+python -m flask --app run db upgrade
+python -m flask --app run db current
 ```
 
-Then tell Alembic the database is current so future migrations behave:
-
-```bash
-flask db stamp head
-```
-
-> **TODO:** Replace both steps with a plain `flask db upgrade` once roadmap task E1 lands.
+For existing data, read [Database upgrades and recovery](DATABASE.md) first.
+Keep the existing revision marker. Do not run create_all or stamp head to repair a failed upgrade.
 
 ### 6. Start it
 
@@ -233,7 +216,7 @@ python run.py
 
 Open `http://127.0.0.1:5000`.
 
-By default this creates `todo.db` in the project directory. Set `FLASK_ENV=development` in your `.env` if you want auto-reload — it defaults to production so a missing variable can never accidentally enable the debugger.
+By default this creates `todo.db` in the Flask instance directory. Set `FLASK_ENV=development` in your `.env` if you want auto-reload — it defaults to production so a missing variable can never accidentally enable the debugger.
 
 ---
 
@@ -245,7 +228,7 @@ The live demo runs at [hiveflow-nadp.onrender.com](https://hiveflow-nadp.onrende
 2. Copy every variable from your `.env` into the platform's environment settings, and add `DATABASE_URL` pointing at that Postgres.
 3. Set `FLASK_ENV=production`. **This matters** — without it, some development-only behaviour stays switched on, including reset codes being shown on screen.
 4. Push. The platform reads `requirements.txt` and starts the app from the `Procfile` with Gunicorn.
-5. Create the schema — same caveat as local setup. There is no automated release phase, so this is a manual step for now.
+5. Run the [database upgrade](DATABASE.md) once against the intended database before serving traffic.
 
 The app picks SQLite or Postgres automatically based on whether `DATABASE_URL` is set.
 
@@ -376,7 +359,7 @@ Deeper engineering documentation lives in `docs/internal/` (gitignored — local
 
 ## Contributing
 
-> **TODO:** Write `CONTRIBUTING.md`. It should cover branch naming, commit conventions, and the local setup path — which needs the schema fix (roadmap task E1) before it can be written honestly.
+> **TODO:** Write `CONTRIBUTING.md`. It should cover branch naming, commit conventions, and the local setup path.
 
 ---
 

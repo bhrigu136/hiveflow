@@ -28,11 +28,41 @@ jobs:
           # TestConfig supplies its own key, but the app factory reads the
           # environment during import; a value must be present.
           SECRET_KEY: ci-test-secret-key
-        run: pytest -q
+        run: python -m pytest -q
 
-# NOTE: the suite runs on in-memory SQLite via TestConfig. Migration-
-# correctness tests (a fresh DB built by `flask db upgrade` matching
-# production) and the docs full-text-search path need PostgreSQL and are
-# deferred until the DB-01 schema baseline lands; a `services: postgres`
-# block will be added here at that point. Ruff linting is deferred until
-# after the Phase B functional refactoring per the Phase A plan amendment.
+  migrations:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_USER: hiveflow
+          POSTGRES_PASSWORD: ci-only
+          POSTGRES_DB: migration_tests
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U hiveflow -d migration_tests"
+          --health-interval 5s --health-timeout 5s --health-retries 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.14"
+      - run: python -m pip install -r requirements.txt -r requirements-dev.txt
+      - name: Check SQLite and PostgreSQL migrations
+        env:
+          SECRET_KEY: ci-test-secret-key
+          MIGRATION_TEST_POSTGRES_URL: postgresql://hiveflow:ci-only@127.0.0.1:5432/migration_tests
+        run: python -m pytest -q tests/test_migrations.py
+      - name: Restore a populated previous revision and upgrade the copy
+        env:
+          PYTHONPATH: .
+          PG_CONTAINER: ${{ job.services.postgres.id }}
+          MIGRATION_TEST_POSTGRES_URL: postgresql://hiveflow:ci-only@127.0.0.1:5432/migration_tests
+        run: |
+          python tests/postgres_rehearsal.py seed
+          docker exec "$PG_CONTAINER" pg_dump -U hiveflow -Fc -f /tmp/history.dump migration_tests
+          docker exec "$PG_CONTAINER" createdb -U hiveflow restored_tests
+          docker exec "$PG_CONTAINER" pg_restore -U hiveflow --exit-on-error --no-owner -d restored_tests /tmp/history.dump
+          python tests/postgres_rehearsal.py verify
