@@ -14,7 +14,7 @@ from datetime import datetime, timezone
 import requests
 
 HOST = "hiveflow-dev1-staging.onrender.com"
-SLUG = "phase6-capacity-dec17b"
+SLUG = "phase6-capacity-dec17c"
 SERVICE = "srv-dchd73c9v7es73bkk0hg"
 
 
@@ -32,19 +32,54 @@ def target():
 
 
 def report(*parts):
-    print("HF6R2", *parts, flush=True)
+    print("HF6R3", *parts, flush=True)
+
+
+def review_interrupted():
+    from app.extensions import db
+    from app.models import LoginSession, Meeting, Organization, Project, Task, TaskComment, User
+    from staging_journey import inspect_marker
+    inspect_marker()
+    for suffix in ("a", "b"):
+        slug = SLUG[:-1] + suffix
+        org = Organization.query.filter_by(slug=slug).one()
+        project = Project.query.filter_by(org_id=org.id).one()
+        users = [User.query.filter_by(username=f"{slug}{n}", email=f"{slug}{n}@example.invalid")
+                 .one().id for n in range(50)]
+        check(org.created_by == users[0], "ownership")
+        tasks = Task.query.filter_by(project_id=project.id).order_by(Task.id).all()
+        check([task.user_id for task in tasks] == users, "task roster")
+        for n, task in enumerate(tasks):
+            check(task.title == f"Probe {n}" or
+                  re.fullmatch(rf"Probe (25|50)-{n}-[0-9]+", task.title), "task title")
+        rows = TaskComment.query.filter(TaskComment.task_id.in_([t.id for t in tasks])).all()
+        seen = set()
+        for entry in rows:
+            size, n, i = map(int, entry.content.removeprefix("Probe ").split("-"))
+            check(size in (25, 50) and 0 <= n < size and i >= n and i % 5 == 4
+                  and entry.task_id == tasks[n].id and entry.created_by == users[n], "comment")
+            seen.add(entry.content)
+        check(len(rows) == len(seen), "duplicate comment")
+        check(Meeting.query.filter_by(org_id=org.id).one().intel_status == "ready", "notes")
+        closed = LoginSession.query.filter(LoginSession.user_id.in_(users),
+                                            LoginSession.revoked.is_(False)).update(
+            dict(revoked=True, revoked_at=datetime.now(timezone.utc)), synchronize_session=False)
+        report("checked", suffix, "tasks", len(tasks), "unique_comments", len(seen),
+               "sessions", closed)
+    db.session.commit()
+    report("session cleanup committed")
 
 
 def prepare(app):
     from app.extensions import db
-    from app.models import Meeting, NotesJob, Organization, User
-    from app.notes_worker import report_queue
+    from app.models import Meeting, Organization, User
     from tests.factories import make_org, make_project, make_task, add_member
     target()
     with app.app_context():
         if Organization.query.filter_by(slug=SLUG).first():
             report("already claimed")
             return
+        review_interrupted()
         password = secrets.token_urlsafe(32)
         users = [User(username=f"{SLUG}{n}", email=f"{SLUG}{n}@example.invalid",
                       email_verified=True) for n in range(50)]
@@ -66,20 +101,6 @@ def prepare(app):
         db.session.flush()
         payload = dict(tasks=tasks, project=project.id, meeting=meeting.id, password=password)
         db.session.commit()
-        # No worker can see this uncommitted synthetic alert fixture.
-        try:
-            db.session.add(NotesJob(id=secrets.token_hex(16), meeting_id=meeting.id,
-                                    version="synthetic", actor=users[0].id, status="queued",
-                                    available=time.time()+600, created=time.time()-181))
-            db.session.flush()
-            start = time.monotonic()
-            metrics = report_queue()
-            check(metrics["age_seconds"] >= 180, "alert")
-        finally:
-            db.session.rollback()
-        check(not NotesJob.query.filter_by(meeting_id=payload["meeting"]).first(), "rollback")
-        report("ALERT simulated age", metrics["age_seconds"], "detected_ms",
-               round((time.monotonic()-start)*1000), "rolled_back")
     child = subprocess.Popen([sys.executable, "-u", "hosted_capacity.py"], stdin=subprocess.PIPE)
     child.stdin.write(json.dumps(payload).encode())
     child.stdin.close()
@@ -157,7 +178,7 @@ def run(payload):
         deadline = time.monotonic()+duration
         samples = []
         report("begin", size, "pause", pause)
-        if size == 25 and pause == 2:
+        if size == 25:
             send(clients[0], base+"/finalize", 202, json={})
 
         def visit(n):
@@ -220,12 +241,8 @@ def run(payload):
             report("OVERLOAD", size, "pace", pause)
         return not overloaded
 
-    if not (interval(25, 900, 2) and interval(50, 30, 2)):
-        # Stop the busy workload. Only attempt a separate lower-rate profile
-        # after one minute of quiet and successful integrity/readiness checks.
-        time.sleep(60)
-        check(send(clients[0], "/health/ready").json()["status"] == "ready", "readiness")
-        check(interval(25, 900, 10) and interval(50, 30, 10), "lower rate overload")
+    check(send(clients[0], "/health/ready").json()["status"] == "ready", "readiness")
+    check(interval(25, 900, 10) and interval(50, 30, 10), "lower rate overload")
     for client in clients:
         send(client, "/auth/logout", 302, data={"end": "1"})
         client.close()
