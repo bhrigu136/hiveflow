@@ -14,7 +14,7 @@ from datetime import datetime, timezone
 import requests
 
 HOST = "hiveflow-dev1-staging.onrender.com"
-SLUG = "phase6-capacity-dec17c"
+SLUG = "phase6-capacity-dec17d"
 SERVICE = "srv-dchd73c9v7es73bkk0hg"
 
 
@@ -32,15 +32,15 @@ def target():
 
 
 def report(*parts):
-    print("HF6R3", *parts, flush=True)
+    print("HF6R4", *parts, flush=True)
 
 
 def review_interrupted():
     from app.extensions import db
-    from app.models import LoginSession, Meeting, Organization, Project, Task, TaskComment, User
+    from app.models import LoginSession, Organization, Project, Task, TaskComment, User
     from staging_journey import inspect_marker
     inspect_marker()
-    for suffix in ("a", "b"):
+    for suffix in ("c",):
         slug = SLUG[:-1] + suffix
         org = Organization.query.filter_by(slug=slug).one()
         project = Project.query.filter_by(org_id=org.id).one()
@@ -60,7 +60,7 @@ def review_interrupted():
                   and entry.task_id == tasks[n].id and entry.created_by == users[n], "comment")
             seen.add(entry.content)
         check(len(rows) == len(seen), "duplicate comment")
-        check(Meeting.query.filter_by(org_id=org.id).one().intel_status == "ready", "notes")
+        check(not rows, "unexpected prior workload")
         closed = LoginSession.query.filter(LoginSession.user_id.in_(users),
                                             LoginSession.revoked.is_(False)).update(
             dict(revoked=True, revoked_at=datetime.now(timezone.utc)), synchronize_session=False)
@@ -166,7 +166,7 @@ def run(payload):
         clients.append(login(n, payload["password"]))
         if (n+1) % 10 == 0:
             report("logins", n+1)
-        time.sleep(6.2)
+        time.sleep(13)
     base = "/api/meetings/" + str(payload["meeting"])
     segments = [dict(seq=n, text="We will write synthetic notes tomorrow. "*8) for n in range(80)]
     check(send(clients[0], base+"/segment", json=dict(segments=segments)).json()["stored"] == 80,
