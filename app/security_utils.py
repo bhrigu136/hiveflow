@@ -5,15 +5,12 @@ recorded with the device, IP address and approximate location, each request
 refreshes the session's last-seen time and optionally logs an activity entry,
 and revoked sessions are force-logged-out on their next request.
 
-Everything here is best-effort: a failure to look up a location or write an
-activity row must never break a real user request, so the public helpers
-swallow their own exceptions.
+Device verification is mandatory. Activity logging and alerts are best-effort.
 """
 import secrets
 import threading
 from datetime import datetime, timezone, timedelta
 
-import requests
 from flask import request, session, current_app, url_for
 from flask_login import current_user, logout_user
 
@@ -39,60 +36,18 @@ _ACTIVITY_DENYLIST = {
 # ─── Client IP ────────────────────────────────────────────────────────────────
 
 def get_client_ip() -> str:
-    """Best-effort real client IP, honouring the proxy chain on Render/Heroku.
-
-    X-Forwarded-For is a comma-separated list; the left-most entry is the
-    original client. Falls back to the socket peer address.
-    """
-    forwarded = request.headers.get('X-Forwarded-For', '')
-    if forwarded:
-        return forwarded.split(',')[0].strip()
-    return request.headers.get('X-Real-IP') or request.remote_addr or 'unknown'
-
-
-def _is_private_ip(ip: str) -> bool:
-    """True for localhost / LAN addresses that have no public geolocation."""
-    if not ip or ip in ('unknown', '127.0.0.1', '::1', 'localhost'):
-        return True
-    return (
-        ip.startswith('10.')
-        or ip.startswith('192.168.')
-        or ip.startswith('172.16.')
-        or ip.startswith('172.17.')
-        or ip.startswith('172.18.')
-        or ip.startswith('172.19.')
-        or ip.startswith('172.2')      # 172.20–172.29
-        or ip.startswith('172.30.')
-        or ip.startswith('172.31.')
-        or ip.startswith('fc')         # IPv6 unique-local
-        or ip.startswith('fd')
-    )
+    """Only the configured proxy middleware may interpret forwarded addresses."""
+    return request.remote_addr or 'unknown'
 
 
 def lookup_location(ip: str) -> str:
-    """Resolve an IP to "City, Country" using the free ip-api.com service.
-
-    Returns 'Local network' for private/loopback IPs and 'Unknown' on any
-    failure. Runs with a short timeout so a slow/unreachable lookup never
-    noticeably delays login.
-    """
-    if _is_private_ip(ip):
-        return 'Local network'
+    """Keep device addresses local instead of sending them to a geolocation service."""
+    import ipaddress
     try:
-        resp = requests.get(
-            f'http://ip-api.com/json/{ip}',
-            params={'fields': 'status,country,city'},
-            timeout=4,
-        )
-        if resp.status_code == 200:
-            data = resp.json()
-            if data.get('status') == 'success':
-                city = data.get('city') or ''
-                country = data.get('country') or ''
-                label = ', '.join(part for part in (city, country) if part)
-                return label or 'Unknown'
-    except Exception as e:  # network error, timeout, bad JSON — degrade quietly
-        current_app.logger.info(f'[geo] lookup failed for {ip}: {type(e).__name__}')
+        if ipaddress.ip_address(ip).is_private:
+            return 'Local network'
+    except ValueError:
+        pass
     return 'Unknown'
 
 
@@ -304,19 +259,8 @@ def track_request() -> bool:
     if not current_user.is_authenticated:
         return True
     token = session.get(SESSION_KEY)
-    if not token:
-        # Authenticated via an older cookie from before this feature existed —
-        # mint a session row so they appear on the security page too.
-        try:
-            record_login_session(current_user)
-        except Exception:
-            db.session.rollback()
-        return True
-
-    ls = LoginSession.query.filter_by(session_token=token).first()
-    if ls is None:
-        return True
-    if ls.revoked:
+    ls = LoginSession.query.filter_by(session_token=token, user_id=current_user.id).first() if token else None
+    if ls is None or ls.revoked:
         # This device was logged out remotely — end the session now.
         session.pop(SESSION_KEY, None)
         logout_user()

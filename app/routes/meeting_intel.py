@@ -32,7 +32,10 @@ meeting_intel_bp = Blueprint('meeting_intel', __name__)
 # ── Access helpers ─────────────────────────────────────────────────────────
 
 def _require_meeting_access(meeting_id):
-    meeting = Meeting.query.get_or_404(meeting_id)
+    query = Meeting.query
+    if request.method == 'POST':
+        query = query.with_for_update()
+    meeting = query.filter_by(id=meeting_id).first_or_404()
     member = get_membership(meeting.org_id)
     if member is None:
         abort(403)
@@ -83,13 +86,19 @@ def _clamp_started(value, meeting):
 def post_segment(meeting_id):
     meeting, member = _require_meeting_access(meeting_id)
 
+    if meeting.intel_status == 'cleared':
+        abort(409)
     payload = request.get_json(silent=True) or {}
+    if not isinstance(payload, dict):
+        abort(400)
     segments = payload.get('segments') or []
-    if not isinstance(segments, list):
+    if not isinstance(segments, list) or len(segments) > 100:
         return jsonify({'ok': False, 'error': 'bad payload'}), 400
 
     # Skip seqs we already stored for this (meeting, user) → idempotent retries.
     seqs = [s.get('seq') for s in segments if isinstance(s, dict) and s.get('seq') is not None]
+    if any(type(seq) is not int or not 0 <= seq <= 2147483647 for seq in seqs):
+        abort(400)
     existing = set()
     if seqs:
         rows = (db.session.query(TranscriptSegment.seq)
@@ -107,13 +116,17 @@ def post_segment(meeting_id):
         seq = s.get('seq')
         if seq is not None and seq in existing:
             continue
-        text = (s.get('text') or '').strip()[:1000]
+        if not isinstance(s.get('text'), str):
+            continue
+        text = s['text'].strip()[:1000]
         if not text:
             continue
         started = _clamp_started(s.get('started_at'), meeting)
         db.session.add(TranscriptSegment(
             meeting_id=meeting.id, user_id=current_user.id,
             text=text, started_at=started, is_final=True, seq=seq))
+        if seq is not None:
+            existing.add(seq)
         stored += 1
         broadcast.append({'text': text, 'started_at': started.isoformat()})
 
@@ -131,7 +144,7 @@ def post_segment(meeting_id):
     # ingestion (broadcast_batch swallows + logs).
     if broadcast:
         broadcast_batch(
-            f'meeting-{meeting.id}', 'caption-final',
+            f'private-meeting-{meeting.id}', 'caption-final',
             [{'user_id': current_user.id, 'name': speaker_name,
               'text': b['text'], 'started_at': b['started_at']} for b in broadcast],
             failure_desc=f'caption-final broadcast failed for meeting {meeting.id}',
@@ -149,6 +162,8 @@ def finalize(meeting_id):
     if not _can_manage(meeting, member):
         return jsonify({'ok': False, 'error': 'Only the organizer or an admin can generate notes.'}), 403
 
+    if meeting.intel_status == 'cleared':
+        abort(409)
     if meeting.intel_status == 'processing':
         return jsonify({'ok': True, 'status': 'processing'})
 
@@ -326,7 +341,7 @@ def convert_action_item(meeting_id, item_id):
 
     # Nudge the board live, consistent with discussions/comments.
     broadcast_event(
-        f'project-{project.id}',
+        f'private-project-{project.id}',
         'new-task',
         {'task_id': task.id},
         failure_desc=f'new-task broadcast failed for project {project.id}',
@@ -373,3 +388,23 @@ def notes_index():
                     .order_by(Meeting.scheduled_for.desc())
                     .limit(100).all())
     return render_template('meeting_intel/notes_index.html', meetings=meetings)
+
+
+@meeting_intel_bp.post('/meetings/<int:meeting_id>/notes/clear')
+@login_required
+def clear_notes(meeting_id):
+    meeting, member = _require_meeting_access(meeting_id)
+    if not _can_manage(meeting, member):
+        abort(403)
+    if request.form.get('confirm') != 'clear':
+        abort(400)
+    if meeting.intel_status == 'processing':
+        abort(409)
+    TranscriptSegment.query.filter_by(meeting_id=meeting.id).delete()
+    meeting.transcript_full = meeting.summary = None
+    meeting.action_items = meeting.decisions = None
+    meeting.summarized_at = meeting.summarizer_engine = None
+    meeting.intel_status = 'cleared'
+    db.session.commit()
+    flash('Notes cleared. Existing project tasks were kept.', 'success')
+    return redirect(url_for('meeting_intel.notes', meeting_id=meeting.id))

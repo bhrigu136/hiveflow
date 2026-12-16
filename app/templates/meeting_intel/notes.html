@@ -18,10 +18,23 @@
         {{ org.name if org }} · {{ meeting.scheduled_for.strftime('%A, %b %d, %Y · %I:%M %p').replace(' 0', ' ') }}
     </p>
 
+    {% if can_manage and meeting.intel_status in ('ready', 'error', 'recording') %}
+    <details style="margin-bottom:16px">
+        <summary>Clear saved notes</summary>
+        <form method="post" action="{{ url_for('meeting_intel.clear_notes', meeting_id=meeting.id) }}">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+            <p>This permanently removes the transcript, summary, decisions and action items and closes transcription for this meeting. Existing tasks, including their quotes, and backup copies remain.</p>
+            <label><input type="checkbox" name="confirm" value="clear" required> I understand</label>
+            <button type="submit">Delete these notes</button>
+        </form>
+    </details>
+    {% endif %}
     {% if meeting.intel_status != 'ready' %}
     <div style="background:var(--surface-solid); border:1px solid var(--glass-border); border-radius:14px; padding:24px; text-align:center;">
         <p style="margin:0 0 14px; color:var(--text-muted); font-size:14px;">
-            {% if meeting.intel_status == 'recording' %}
+            {% if meeting.intel_status == 'cleared' %}
+                Notes were cleared. Transcription is closed for this meeting.
+            {% elif meeting.intel_status == 'recording' %}
                 This meeting is being captured. Generate the notes once it's done.
             {% elif meeting.intel_status == 'processing' %}
                 Notes are being generated…
@@ -31,7 +44,7 @@
                 No notes have been generated for this meeting yet.
             {% endif %}
         </p>
-        {% if can_manage %}
+        {% if can_manage and meeting.intel_status != 'cleared' %}
         <button id="genNotesBtn" data-url="{{ url_for('meeting_intel.finalize', meeting_id=meeting.id) }}"
                 style="padding:10px 20px; border:none; border-radius:10px; cursor:pointer; font-weight:600;
                        background:linear-gradient(135deg,#4361ee,#7c3aed); color:#fff;">

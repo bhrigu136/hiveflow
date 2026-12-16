@@ -1,5 +1,5 @@
 import os
-import traceback
+import secrets
 from flask import Blueprint, redirect, url_for, session, request, flash
 from flask_login import login_required, current_user
 from google_auth_oauthlib.flow import Flow
@@ -13,7 +13,7 @@ google_bp = Blueprint('google', __name__, url_prefix='/google')
 CLIENT_ID = os.environ.get("GOOGLE_CLIENT_ID")
 CLIENT_SECRET = os.environ.get("GOOGLE_CLIENT_SECRET")
 
-SCOPES = ["https://www.googleapis.com/auth/calendar"]
+SCOPES = ["https://www.googleapis.com/auth/calendar.events"]
 
 # Local dev runs on http://127.0.0.1, not https. oauthlib refuses to exchange
 # tokens over plain HTTP by default — allow it when not in production.
@@ -50,7 +50,7 @@ def connect_google():
 
     authorization_url, state = flow.authorization_url(
         access_type='offline',
-        include_granted_scopes='true',
+        include_granted_scopes='false',
         prompt='consent'
     )
 
@@ -64,9 +64,10 @@ def connect_google():
 @google_bp.route('/callback')
 @login_required
 def google_callback():
-    state = session.get('oauth_state')
+    state = session.pop('oauth_state', None)
 
-    if not state:
+    received = request.args.get('state', '')
+    if not state or not received.isascii() or not secrets.compare_digest(state, received):
         flash("OAuth session expired. Try again.", "danger")
         return redirect(url_for('tasks.view_tasks'))
 
@@ -97,10 +98,9 @@ def google_callback():
 
         flash("Google Calendar connected successfully!", "success")
         return redirect(url_for('tasks.view_tasks'))
-    except Exception as e:
-        print(f"[GOOGLE OAUTH ERROR] {type(e).__name__}: {e}")
-        traceback.print_exc()
-        flash(f"Google connection failed: {type(e).__name__}. Check server logs for details.", "danger")
+    except Exception:
+        db.session.rollback()
+        flash("Google connection failed. Please reconnect.", "danger")
         return redirect(url_for('tasks.view_tasks'))
 
 

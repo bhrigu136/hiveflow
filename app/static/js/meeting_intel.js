@@ -18,6 +18,7 @@
   var SR = window.SpeechRecognition || window.webkitSpeechRecognition;
 
   var recognition = null;
+  var optedIn = false;
   var shouldRun = false;   // we want recognition active
   var joined = false;      // currently in the call
   var muted = false;       // muted in Jitsi → don't transcribe
@@ -65,6 +66,7 @@
     r.lang = navigator.language || 'en-US';
 
     r.onresult = function (e) {
+      if (!shouldRun || !optedIn || muted || !joined) return;
       var interim = '';
       for (var i = e.resultIndex; i < e.results.length; i++) {
         var res = e.results[i];
@@ -93,14 +95,14 @@
     // The engine stops itself periodically; restart while we're still talking.
     r.onend = function () {
       if (shouldRun && joined && !muted) {
-        setTimeout(function () { try { r.start(); } catch (e) {} }, 300);
+        setTimeout(function () { if (shouldRun && joined && !muted) startSTT(); }, 300);
       }
     };
     return r;
   }
 
   function startSTT() {
-    if (!SR) return;
+    if (!SR || !optedIn || muted || !joined) return;
     if (!recognition) recognition = buildRecognition();
     shouldRun = true;
     try { recognition.start(); } catch (e) { /* already started */ }
@@ -109,7 +111,9 @@
 
   function stopSTT() {
     shouldRun = false;
-    if (recognition) { try { recognition.stop(); } catch (e) {} }
+    if (recognition) { try { recognition.abort(); } catch (e) {} }
+    showInterim('');
+    setStatus(muted && optedIn ? 'Paused while muted' : 'Transcription off', 'off');
   }
 
   // ── batched upload of final segments ──
@@ -158,7 +162,7 @@
     stopSTT();
 
     var go = function () {
-      if (ctx.canManage && ctx.finalizeUrl) {
+      if (!ctx.captureClosed && ctx.canManage && ctx.finalizeUrl) {
         setStatus('Generating notes…', 'on');
         fetch(ctx.finalizeUrl, {
           method: 'POST',
@@ -183,8 +187,11 @@
   function setupLivePanel() {
     if (!ctx.pusherKey || ctx.pusherKey.indexOf('your-') !== -1 || !window.Pusher) return;
     try {
-      var pusher = new Pusher(ctx.pusherKey, { cluster: ctx.pusherCluster, forceTLS: true });
-      var channel = pusher.subscribe('meeting-' + ctx.meetingId);
+      var pusher = new Pusher(ctx.pusherKey, {
+        cluster: ctx.pusherCluster, forceTLS: true,
+        channelAuthorization: { endpoint: '/api/realtime/auth', headers: {'X-CSRFToken': ctx.csrfToken} }
+      });
+      var channel = pusher.subscribe('private-meeting-' + ctx.meetingId);
       channel.bind('caption-final', function (data) {
         if (!data || data.user_id === ctx.userId) return;  // own lines already shown
         appendCaption(data.name, data.text, false);
@@ -193,10 +200,21 @@
   }
 
   // ── init ──
-  if (!SR) {
+  if (ctx.captureClosed) {
+    setStatus('Transcription closed', 'off');
+  } else if (!SR) {
     setStatus('Live notes off — open in Chrome or Edge to capture this meeting', 'off');
   } else {
-    setStatus('Live notes ready', 'idle');
+    setStatus('Transcription off', 'idle');
+    var consent = el('captionConsent');
+    consent.disabled = false;
+    consent.addEventListener('change', function () {
+      optedIn = consent.checked;
+      if (!optedIn) { stopSTT(); flush(); }
+      else if (!joined) setStatus('Waiting to join', 'idle');
+      else if (muted) setStatus('Paused while muted', 'idle');
+      else startSTT();
+    });
   }
   setupLivePanel();
 

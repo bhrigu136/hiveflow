@@ -40,6 +40,7 @@ class BaseConfig:
     PERMANENT_SESSION_LIFETIME = timedelta(days=7)
     REMEMBER_COOKIE_SECURE = True
     REMEMBER_COOKIE_HTTPONLY = True
+    REMEMBER_COOKIE_SAMESITE = 'Lax'
 
     SQLALCHEMY_TRACK_MODIFICATIONS = False
 
@@ -49,6 +50,7 @@ class BaseConfig:
 
     def __init__(self):
         self.SECRET_KEY = os.environ.get('SECRET_KEY')
+        self.HOSTED = os.getenv('RENDER', '').lower() == 'true'
         self.SQLALCHEMY_DATABASE_URI = _normalise_database_url(
             os.environ.get('DATABASE_URL', 'sqlite:///todo.db')
         )
@@ -126,6 +128,11 @@ class ProdConfig(BaseConfig):
     ENV_NAME = 'production'
 
     def validate(self):
+        if self.HOSTED and not self.SQLALCHEMY_DATABASE_URI.startswith(
+                ('postgresql://', 'postgresql+psycopg2://')):
+            raise RuntimeError('Render requires an explicit PostgreSQL DATABASE_URL.')
+        if self.SECRET_KEY == 'dev-secret-key-change-me':
+            raise RuntimeError('Development SECRET_KEY cannot be used in production.')
         if not self.SECRET_KEY:
             raise RuntimeError(
                 'SECRET_KEY environment variable must be set in production!'

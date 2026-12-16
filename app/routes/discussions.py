@@ -1,3 +1,4 @@
+from app.output_safety import local_path
 from flask import Blueprint, render_template, request, redirect, url_for, flash, jsonify, g
 from flask_login import login_required, current_user
 from app.models import Discussion, DiscussionComment, Task, TaskComment
@@ -117,7 +118,7 @@ def add_discussion_comment(discussion_id):
 
     # Trigger WebSocket Push Event for real-time instant rendering
     broadcast_event(
-        f"project-{discussion.project.id}",
+        f"private-project-{discussion.project.id}",
         "new-comment",
         {'discussion_id': discussion.id, 'comment': _comment_to_dict(comment)},
         failure_desc=f"new-comment broadcast failed for discussion {discussion.id}",
@@ -173,15 +174,15 @@ def add_task_comment(task_id):
         # Trigger WebSocket event if part of a project
         if task.project_id:
             broadcast_event(
-                f"project-{task.project_id}",
+                f"private-project-{task.project_id}",
                 "new-task-comment",
                 {'task_id': task.id, 'comment': _comment_to_dict(comment)},
                 failure_desc=f"new-task-comment broadcast failed for task {task.id}",
             )
 
     # Redirect back to wherever we came from
-    next_url = request.form.get('next')
-    return redirect(next_url or request.referrer or url_for('tasks.view_tasks'))
+    next_url = local_path(request.form.get('next'))
+    return redirect(next_url or local_path(request.referrer) or url_for('tasks.view_tasks'))
 
 
 # ── Live-update polling endpoints (JSON) ──────────────────────────────

@@ -38,6 +38,9 @@ def register_extensions(app):
     login_manager.init_app(app)
     login_manager.login_view = 'auth.login'
     csrf.init_app(app)
+    if app.config['ENV_NAME'] == 'production':
+        from app import rate_storage  # noqa: F401 - registers the storage scheme
+        app.config['RATELIMIT_STORAGE_URI'] = 'worker-sqlite://' + app.instance_path + '/limits.db'
     limiter.init_app(app)
 
 
@@ -61,7 +64,13 @@ def register_hooks(app):
         response.headers['X-Frame-Options'] = 'DENY'
         response.headers['X-XSS-Protection'] = '1; mode=block'
         response.headers['Referrer-Policy'] = 'strict-origin-when-cross-origin'
-        response.headers['Permissions-Policy'] = 'geolocation=(), microphone=(), camera=()'
+        from flask import request
+        media = '(self "https://meet.jit.si")' if request.endpoint in {
+            'meetings.meeting_room', 'meetings.project_meeting'
+        } else '()'
+        response.headers['Permissions-Policy'] = f'geolocation=(), microphone={media}, camera={media}'
+        if request.endpoint != 'static':
+            response.headers['Cache-Control'] = 'private, no-store'
         if not app.debug:
             response.headers['Strict-Transport-Security'] = (
                 'max-age=31536000; includeSubDomains'
@@ -80,7 +89,7 @@ def register_hooks(app):
             still_logged_in = track_request()
         except Exception:
             db.session.rollback()
-            return None
+            return "Session verification unavailable", 503
         if not still_logged_in:
             # This device was logged out remotely from another session.
             if req.endpoint not in ('auth.login', 'auth.register'):
@@ -103,8 +112,9 @@ def register_errorhandlers(app):
     @app.errorhandler(413)
     def request_entity_too_large(e):
         from flask import flash, redirect, request as req
+        from app.output_safety import local_path
         flash('Upload too large. Maximum file size is 5 MB.', 'danger')
-        return redirect(req.referrer or '/'), 413
+        return redirect(local_path(req.referrer) or '/'), 413
 
     @app.errorhandler(500)
     def internal_error(e):
@@ -122,6 +132,7 @@ def register_blueprints(app):
     from app.routes.discussions import discussions_bp
     from app.routes.notifications import notifications_bp
     from app.routes.files import files_bp
+    from app.routes.realtime import realtime_bp
     from app.routes.meetings import meetings_bp
     from app.routes.tracker import tracker_bp
     from app.routes.calendar import calendar_bp
@@ -130,7 +141,7 @@ def register_blueprints(app):
     from app.routes.github import github_bp
 
     for bp in (auth_bp, tasks_bp, google_bp, orgs_bp, projects_bp,
-               discussions_bp, notifications_bp, files_bp, meetings_bp,
+               discussions_bp, notifications_bp, files_bp, realtime_bp, meetings_bp,
                tracker_bp, calendar_bp, meeting_intel_bp, docs_bp, github_bp):
         app.register_blueprint(bp)
 
@@ -166,11 +177,16 @@ def create_app(config_object=None):
 
     # Fail fast on a misconfigured environment rather than at first request.
     cfg.validate()
+    if cfg.HOSTED and cfg.ENV_NAME == 'development':
+        raise RuntimeError('Development mode is disabled on Render.')
 
     _init_sentry(cfg)
 
     app = Flask(__name__)
     app.config.from_object(cfg)
+    if cfg.HOSTED and cfg.ENV_NAME == 'production':
+        from werkzeug.middleware.proxy_fix import ProxyFix
+        app.wsgi_app = ProxyFix(app.wsgi_app, x_for=1, x_proto=1)
     app.config['SQLALCHEMY_ENGINE_OPTIONS'] = cfg.engine_options
 
     # Configured early so everything below can log.

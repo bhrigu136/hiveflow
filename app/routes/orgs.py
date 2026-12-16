@@ -2,6 +2,7 @@ import re
 import csv
 import io
 import secrets
+from app.output_safety import csv_text
 from flask import Blueprint, render_template, request, redirect, url_for, flash, Response, g
 from flask_login import login_required, current_user
 from app.models import Organization, OrgMember, Task
@@ -177,7 +178,7 @@ def analytics_export(slug):
     writer.writerow([])
     writer.writerow(['Member', 'Assigned', 'Completed'])
     for m in stats['members']:
-        writer.writerow([m['name'], m['total'], m['completed']])
+        writer.writerow([csv_text(m['name']), m['total'], m['completed']])
 
     return Response(buf.getvalue(), mimetype='text/csv',
                     headers={'Content-Disposition': f'attachment; filename={org.slug}-analytics.csv'})

@@ -62,10 +62,12 @@
             <div style="display:flex;align-items:center;gap:8px;">
                 <i data-lucide="sparkles" style="width:16px;height:16px;color:var(--accent);"></i>
                 <strong style="color:var(--text);">Live Notes</strong>
-                <span id="liveNotesStatus" class="live-notes-status" data-state="idle">Live notes ready</span>
+                <span id="liveNotesStatus" class="live-notes-status" data-state="idle">Transcription off</span>
             </div>
             <span style="font-size:12px;color:var(--text-muted);">Auto-generated, may contain errors</span>
         </div>
+        <label><input type="checkbox" id="captionConsent" disabled> Transcribe my microphone</label>
+        <p class="caption-empty">Your browser may send audio to its speech provider. Organization members can read saved captions and notes. An external AI provider may process the transcript if configured. Uncheck to stop future capture.</p>
         <div id="captionFeed" class="caption-feed">
             <div id="captionEmpty" class="caption-empty">
                 Captions appear here as people speak. When the call ends, HiveFlow writes the
@@ -96,6 +98,7 @@
 <script src="https://js.pusher.com/8.0.1/pusher.min.js"></script>
 <script>
   window.MEETING_CTX = {
+    captureClosed: {{ (meeting.intel_status == 'cleared')|tojson }},
     meetingId: {{ meeting.id }},
     userId: {{ current_user.id }},
     csrfToken: "{{ csrf_token() }}",
@@ -109,7 +112,7 @@
     canManage: {{ 'true' if meeting.created_by == current_user.id else 'false' }}
   };
 </script>
-<script src="{{ url_for('static', filename='js/meeting_intel.js') }}"></script>
+<script src="{{ url_for('static', filename='js/meeting_intel.js', v=3) }}"></script>
 <script>
 document.addEventListener("DOMContentLoaded", function() {
     var domain = "meet.jit.si";

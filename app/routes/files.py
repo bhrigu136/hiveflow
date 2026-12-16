@@ -1,191 +1,147 @@
-from flask import Blueprint, request, jsonify
-from flask_login import login_required, current_user
-from app.models import FileAttachment, Project, Task, Discussion, Document
-from app.extensions import db
-from app.authz import is_org_member
-from datetime import datetime, timezone
+"""Direct uploads with a signed receipt binding each object to its intended scope."""
 import os
+import secrets
+from urllib.parse import urlsplit
 
-files_bp = Blueprint('files', __name__)
+import requests
+from flask import Blueprint, abort, current_app, jsonify, request
+from flask_login import current_user, login_required
+from itsdangerous import BadData, URLSafeTimedSerializer
+from werkzeug.utils import secure_filename
 
-def check_project_access(project_id):
-    """Helper to verify if current_user belongs to the project's organization."""
-    if not project_id:
-        return True # personal scope (e.g. personal task)
-    project = Project.query.get(project_id)
-    if not project:
-        return False
-    return is_org_member(project.org_id)
+from app.authz import is_org_member
+from app.extensions import db, limiter
+from app.models import Discussion, Document, FileAttachment, Project, Task
 
-def check_document_access(document_id):
-    """Verify current_user belongs to the org of the document being attached to."""
-    if not document_id:
-        return True
-    doc = Document.query.get(document_id)
-    if not doc or doc.deleted_at is not None:
-        return False
-    return is_org_member(doc.org_id)
+files_bp = Blueprint("files", __name__)
+MAX_BYTES = 10 * 1024 * 1024
+SCOPES = ("project_id", "task_id", "discussion_id", "document_id")
+BLOCKED = {"html", "htm", "xhtml", "svg", "svgz", "js", "mjs", "php", "exe", "bat", "cmd", "ps1"}
 
-def check_task_access(task_id):
-    """Verify current_user may attach a file to this task.
 
-    A project task requires membership of the owning organization. A personal
-    task (no project) is private to its owner.
-    """
-    if not task_id:
-        return True
-    task = Task.query.get(task_id)
-    if not task:
-        return False
-    if not task.project_id:
-        return task.user_id == current_user.id
-    project = Project.query.get(task.project_id)
-    if not project:
-        return False
-    return is_org_member(project.org_id)
+def _scope(data):
+    scope = {}
+    for key in SCOPES:
+        value = data.get(key)
+        if value is None:
+            continue
+        if not str(value).isascii() or not str(value).isdigit() or len(str(value)) > 10:
+            abort(400)
+        if not 0 < int(value) <= 2147483647:
+            abort(400)
+        scope[key] = int(value)
+    if not scope or len(scope.keys() - {"project_id"}) > 1:
+        abort(400)
+    project = scope.get("project_id")
+    for key, model in (("task_id", Task), ("discussion_id", Discussion), ("document_id", Document)):
+        if key not in scope:
+            continue
+        target = db.session.get(model, scope[key])
+        if target is None or (project and project != target.project_id):
+            abort(403)
+        if model is Document:
+            if target.deleted_at or not is_org_member(target.org_id):
+                abort(403)
+        elif model is Task and not target.project_id and target.user_id != current_user.id:
+            abort(403)
+        project = target.project_id
+    if project:
+        parent = db.session.get(Project, project)
+        if parent is None or not is_org_member(parent.org_id):
+            abort(403)
+    return scope
 
-def check_discussion_access(discussion_id):
-    """Verify current_user belongs to the org of the discussion's project."""
-    if not discussion_id:
-        return True
-    discussion = Discussion.query.get(discussion_id)
-    if not discussion:
-        return False
-    project = Project.query.get(discussion.project_id)
-    if not project:
-        return False
-    return is_org_member(project.org_id)
 
-@files_bp.route('/api/files/sign-upload', methods=['POST'])
+def _settings():
+    url = os.getenv("SUPABASE_URL", "").rstrip("/")
+    key = os.getenv("SUPABASE_KEY")
+    bucket = os.getenv("SUPABASE_STORAGE_BUCKET", "project-assets")
+    if not key or not url.startswith("https://"):
+        abort(503)
+    return url, key, bucket
+
+
+def _serializer():
+    return URLSafeTimedSerializer(current_app.secret_key, salt="attachment-registration-v1")
+
+
+@files_bp.post("/api/files/sign-upload")
 @login_required
+@limiter.limit("30 per minute")
 def sign_upload():
-    """Generates a signed upload URL for client-side direct upload to Supabase Storage."""
-    data = request.get_json() or {}
-    filename = data.get('filename')
-    # mime_type is intentionally NOT forwarded to the signing step.
-    # Supabase's presigned upload flow expects the client to set Content-Type
-    # directly when uploading via PUT (see view.html upload JS). The signing
-    # endpoint only produces a time-limited URL; content-type is enforced at
-    # upload time, not at signing time.  The value IS stored later when the
-    # client calls /api/files/register after a successful upload.
-    mime_type = data.get('mime_type', '')
-    project_id = data.get('project_id')
-    document_id = data.get('document_id')
-
-    if not filename:
-        return jsonify({'error': 'Filename is required'}), 400
-
-    # Defense-in-depth: log suspicious MIME types for security monitoring
-    _SUSPICIOUS_MIMES = ('text/html', 'application/javascript', 'application/x-httpd-php')
-    if mime_type and mime_type.lower() in _SUSPICIOUS_MIMES:
-        import logging
-        logging.getLogger(__name__).warning(
-            "Suspicious MIME type '%s' in sign-upload for '%s' by user %s",
-            mime_type, filename, current_user.id,
-        )
-
-    if project_id and not check_project_access(project_id):
-        return jsonify({'error': 'Access denied'}), 403
-    if document_id and not check_document_access(document_id):
-        return jsonify({'error': 'Access denied'}), 403
-
-    supabase_url = os.environ.get('SUPABASE_URL')
-    supabase_key = os.environ.get('SUPABASE_KEY')
-    bucket_name = os.environ.get('SUPABASE_STORAGE_BUCKET', 'project-assets')
-
-    if not supabase_url or not supabase_key:
-        return jsonify({'error': 'Cloud storage is not configured'}), 500
-
+    data = request.get_json(silent=True)
+    if not isinstance(data, dict):
+        abort(400)
+    scope = _scope(data)
+    name = data.get("filename")
+    size = data.get("file_size")
+    mime = data.get("mime_type") or "application/octet-stream"
+    if not isinstance(name, str) or not 0 < len(name) <= 255 or not secure_filename(name):
+        return jsonify(error="Invalid filename"), 400
+    if type(size) is not int or not 0 < size <= MAX_BYTES:
+        return jsonify(error="Choose a non-empty file up to 10 MB."), 400
+    if not isinstance(mime, str) or len(mime) > 100:
+        abort(400)
+    mime = mime.split(";")[0].strip().lower()
+    suffix = secure_filename(name).rsplit(".", 1)[-1].lower()
+    if suffix in BLOCKED or mime in {"text/html", "image/svg+xml", "application/javascript",
+                                     "text/javascript", "application/xhtml+xml"}:
+        return jsonify(error="Unsupported file type"), 400
+    url, key, bucket = _settings()
+    path = f"uploads/{current_user.id}/{secrets.token_hex(24)}"
     try:
-        import requests
-
-        # Format a unique file path: uploads/project_<id>/user_<id>/timestamp_<filename>
-        timestamp = int(datetime.now(timezone.utc).timestamp())
-        if project_id:
-            folder = f"project_{project_id}"
-        elif document_id:
-            folder = f"doc_{document_id}"
-        else:
-            folder = f"user_{current_user.id}"
-        file_path = f"{folder}/{timestamp}_{filename}"
-
-        # Generate signed upload URL via Supabase Storage REST API
-        endpoint = f"{supabase_url}/storage/v1/object/upload/sign/{bucket_name}/{file_path}"
-        headers = {
-            "apikey": supabase_key,
-            "Authorization": f"Bearer {supabase_key}",
-            "Content-Type": "application/json"
-        }
-        response = requests.post(endpoint, headers=headers, json={})
+        response = requests.post(
+            f"{url}/storage/v1/object/upload/sign/{bucket}/{path}",
+            headers={"apikey": key, "Authorization": f"Bearer {key}"},
+            json={}, timeout=10, allow_redirects=False,
+        )
         response.raise_for_status()
-        data = response.json()
-
-        upload_url = data.get('url')
-        if upload_url and upload_url.startswith('/'):
-            upload_url = f"{supabase_url}/storage/v1{upload_url}"
-
-        return jsonify({
-            'upload_url': upload_url,
-            'file_path': file_path,
-            'public_url': f"{supabase_url}/storage/v1/object/public/{bucket_name}/{file_path}"
-        })
-    except Exception as e:
-        return jsonify({'error': f'Failed to generate upload URL: {str(e)}'}), 500
+        upload = response.json()["url"]
+        if upload.startswith("/"):
+            upload = f"{url}/storage/v1{upload}"
+        if urlsplit(upload).netloc != urlsplit(url).netloc or urlsplit(upload).scheme != "https":
+            raise ValueError()
+    except (requests.RequestException, ValueError, KeyError, TypeError, AttributeError):
+        current_app.logger.warning("Storage signing failed")
+        return jsonify(error="Storage unavailable"), 502
+    receipt = _serializer().dumps(dict(user=current_user.id, scope=scope, path=path,
+                                       filename=name, size=size, mime=mime))
+    return jsonify(upload_url=upload, receipt=receipt)
 
 
-@files_bp.route('/api/files/register', methods=['POST'])
+@files_bp.post("/api/files/register")
 @login_required
+@limiter.limit("30 per minute")
 def register_file():
-    """Registers a successfully uploaded file in the PostgreSQL database."""
-    data = request.get_json() or {}
-    filename = data.get('filename')
-    file_url = data.get('file_url')
-    file_size = data.get('file_size')
-    mime_type = data.get('mime_type')
-
-    project_id = data.get('project_id')
-    task_id = data.get('task_id')
-    discussion_id = data.get('discussion_id')
-    document_id = data.get('document_id')
-
-    if not filename or not file_url:
-        return jsonify({'error': 'Filename and file URL are required'}), 400
-
-    # Every scope the caller supplies must be authorized independently. Checking
-    # only project_id and document_id left task_id and discussion_id open: they
-    # travelled from the request body straight into the row, letting any
-    # authenticated user attach a file to any task or discussion in any org.
-    if project_id and not check_project_access(project_id):
-        return jsonify({'error': 'Access denied'}), 403
-    if document_id and not check_document_access(document_id):
-        return jsonify({'error': 'Access denied'}), 403
-    if task_id and not check_task_access(task_id):
-        return jsonify({'error': 'Access denied'}), 403
-    if discussion_id and not check_discussion_access(discussion_id):
-        return jsonify({'error': 'Access denied'}), 403
-
+    data = request.get_json(silent=True)
+    if not isinstance(data, dict):
+        abort(400)
+    scope = _scope(data)
+    receipt = data.get("receipt")
+    if not isinstance(receipt, str) or len(receipt) > 4096:
+        return jsonify(error="Missing upload receipt"), 400
     try:
-        attachment = FileAttachment(
-            filename=filename,
-            file_url=file_url,
-            file_size=file_size,
-            mime_type=mime_type,
-            uploaded_by=current_user.id,
-            project_id=project_id,
-            task_id=task_id,
-            discussion_id=discussion_id,
-            document_id=document_id
-        )
-        db.session.add(attachment)
-        db.session.commit()
-
-        return jsonify({
-            'success': True,
-            'file_id': attachment.id,
-            'filename': attachment.filename,
-            'file_url': attachment.file_url,
-            'mime_type': attachment.mime_type
-        })
-    except Exception as e:
-        db.session.rollback()
-        return jsonify({'error': f'Failed to register file: {str(e)}'}), 500
+        grant = _serializer().loads(receipt, max_age=900)
+    except BadData:
+        return jsonify(error="Invalid or expired upload receipt"), 403
+    if grant["user"] != current_user.id or grant["scope"] != scope:
+        abort(403)
+    url, _, bucket = _settings()
+    public_url = f"{url}/storage/v1/object/public/{bucket}/{grant['path']}"
+    try:
+        info = requests.head(public_url, allow_redirects=False, timeout=10)
+        mime = info.headers.get("Content-Type", "").split(";")[0].strip().lower()
+        if (info.status_code != 200 or info.headers.get("Content-Length") != str(grant["size"])
+                or mime != grant["mime"]):
+            return jsonify(error="Stored file does not match the upload"), 400
+    except requests.RequestException:
+        return jsonify(error="Could not verify upload"), 502
+    if FileAttachment.query.filter_by(file_url=public_url).first():
+        return jsonify(error="Already registered"), 409
+    attachment = FileAttachment(filename=grant["filename"], file_url=public_url,
+                                file_size=grant["size"], mime_type=grant["mime"],
+                                uploaded_by=current_user.id, **scope)
+    db.session.add(attachment)
+    db.session.commit()
+    return jsonify(success=True, file_id=attachment.id, filename=attachment.filename,
+                   file_url=attachment.file_url, mime_type=attachment.mime_type)

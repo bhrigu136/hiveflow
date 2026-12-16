@@ -39,7 +39,7 @@ It started simple. I just wanted a clean place to write down what I had to do th
 - **Shared calendar.** Book a meeting with teammates, see everyone's meetings and task deadlines in one month/week/day view.
 - **Video rooms.** Each meeting gets a private Jitsi room. No separate account needed.
 - **Google Calendar sync.** Each attendee gets their own calendar event, created and removed with the booking.
-- **AI meeting notes.** During a call, each participant's browser transcribes their own microphone locally (Web Speech API) and posts finalized snippets to the server, which stitches them into one speaker-labelled transcript. Afterwards you get a summary, a list of decisions, and extracted action items — and any action item can be turned into a real task with one click.
+- **AI meeting notes.** During a call, participants can opt into browser transcription that may use a remote speech service (Web Speech API) and posts finalized snippets to the server, which stitches them into one speaker-labelled transcript. Afterwards you get a summary, a list of decisions, and extracted action items — and any action item can be turned into a real task with one click.
   - Summarization runs **fully offline by default** using a built-in extractive engine. No API key, no cost, no data leaving the server.
   - If you'd rather use an LLM, point `LLM_BASE_URL` at any OpenAI-compatible endpoint (Ollama locally, Groq, whatever) and set `SUMMARIZER_ENGINE=llm`.
 
@@ -323,7 +323,7 @@ What's in place:
 - CSRF protection on every state-changing request, application-wide, with no exemptions.
 - Session cookies are `Secure`, `HttpOnly`, and `SameSite=Lax`, with a 7-day lifetime.
 - Security headers on every response: `X-Content-Type-Options`, `X-Frame-Options: DENY`, `Referrer-Policy`, `Permissions-Policy`, and HSTS outside debug.
-- Uploads are capped at 5 MB and validated by both file extension **and** magic bytes — not extension alone.
+- Discussion uploads require a signed receipt and a size check at registration. Public links remain accessible outside the organization.
 - Wiki HTML is sanitized with `nh3` against an explicit allowlist of tags, attributes, and URL schemes.
 - Device sessions can be revoked remotely, and revocation takes effect on that device's very next request.
 - Reset codes expire after 10 minutes. Email verification tokens are 256-bit and expire after 24 hours.
@@ -334,14 +334,9 @@ Being honest about what isn't:
 
 - **Google OAuth tokens are stored unencrypted** in the database.
 - There's **no Content-Security-Policy** yet — the amount of inline JavaScript makes a useful one impractical until that's extracted.
-- Rate limits are keyed on the proxy's IP rather than the client's, so behind Render they're effectively shared across all users.
-- **There are no automated tests.** Nothing verifies any of the above on an ongoing basis.
+- Rate counters are shared across workers on one Render instance.
 
-All of this is tracked with severity ratings and fixes in [the engineering audit](docs/internal/ENGINEERING_AUDIT.md).
-
-> **TODO:** Add a `SECURITY.md` with a vulnerability disclosure process (planned as part of the documentation set).
-
----
+See [security and release checks](SECURITY.md) for operational limits and tests.
 
 ## Project documentation
 

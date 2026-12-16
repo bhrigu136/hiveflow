@@ -1,5 +1,7 @@
 # Flask-ToDo_App\app\routes\tasks.py
 
+from app.output_safety import local_path
+from app.output_safety import csv_text
 from flask import Blueprint, render_template, request, redirect, url_for, flash, Response, abort
 from flask_login import login_required, current_user
 from datetime import datetime, time, timedelta, date, timezone
@@ -523,7 +525,7 @@ def edit_task(task_id):
     time_str = request.form.get('time_slot', '').strip()
     status = request.form.get('status', '').strip()
     assigned_to_raw = request.form.get('assigned_to', None)
-    next_url = request.form.get('next')
+    next_url = local_path(request.form.get('next'))
 
     fallback_redirect = next_url or url_for('tasks.view_tasks')
 
@@ -663,7 +665,7 @@ def toggle_status(task_id):
             )
 
     db.session.commit()
-    next_url = request.form.get('next')
+    next_url = local_path(request.form.get('next'))
     return redirect(next_url or url_for('tasks.view_tasks'))
 
 
@@ -673,7 +675,7 @@ def mark_complete(task_id):
     task = _authorize_task(task_id, 'status')
     _set_status(task, 'Completed')
     db.session.commit()
-    return redirect(request.form.get('next') or url_for('tasks.view_tasks'))
+    return redirect(local_path(request.form.get('next')) or url_for('tasks.view_tasks'))
 
 
 @tasks_bp.route('/complete-all', methods=['POST'])
@@ -739,7 +741,7 @@ def delete_task(task_id):
     db.session.commit()
 
     flash('Task deleted.', 'info')
-    next_url = request.form.get('next')
+    next_url = local_path(request.form.get('next'))
     return redirect(next_url or url_for('tasks.view_tasks'))
 
 
@@ -802,9 +804,9 @@ def export_csv():
 
     for t in tasks:
         writer.writerow([
-            t.title,
-            t.status,
-            t.priority,
+            csv_text(t.title),
+            csv_text(t.status),
+            csv_text(t.priority),
             t.deadline.strftime('%d %b %Y') if t.deadline else '',
             t.time_slot.strftime('%I:%M %p') if t.time_slot else '',
             t.created_at.strftime('%d %b %Y %I:%M %p') if t.created_at else '',

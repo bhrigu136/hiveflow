@@ -48,21 +48,10 @@ def send_via_brevo(to_email: str, subject: str, html: str) -> str:
             timeout=15,
         )
         if resp.status_code in (200, 201):
-            logger.info("Email sent successfully to %s", to_email)
+            logger.info("Email sent successfully")
             return 'sent'
-        # Truncate response body to avoid leaking sensitive data in logs
-        body_snippet = resp.text[:200] if resp.text else '(empty)'
-        logger.error(
-            "[BREVO] HTTP %d sending to %s: %s",
-            resp.status_code, to_email, body_snippet,
-        )
-        if resp.status_code == 401 and 'IP' in resp.text:
-            logger.error(
-                "[BREVO] 401 likely caused by IP restriction. "
-                "Go to Brevo → Settings → Security → Authorized IPs "
-                "→ Deactivate for API keys."
-            )
+        logger.error("[BREVO] HTTP %d", resp.status_code)
         return 'failed'
     except Exception as e:
-        logger.error("[BREVO] %s sending to %s: %s", type(e).__name__, to_email, e)
+        logger.error("[BREVO] %s", type(e).__name__)
         return 'failed'

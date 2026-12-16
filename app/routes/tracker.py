@@ -8,6 +8,7 @@ topic trackers, job applications, interviews, weekly planner, skill matrix, goal
 import re
 import uuid
 import calendar as py_calendar
+from app.output_safety import local_path
 from flask import Blueprint, render_template, request, redirect, url_for, flash, jsonify, abort
 from flask_login import login_required, current_user
 from datetime import datetime, date, timedelta
@@ -1627,7 +1628,7 @@ def goals(plan_id):
 @login_required
 def edit_plan(plan_id):
     plan = _get_plan_or_404(plan_id)
-    fallback = request.referrer or url_for('tracker.dashboard', plan_id=plan_id)
+    fallback = local_path(request.referrer) or url_for('tracker.dashboard', plan_id=plan_id)
 
     name = request.form.get('name', '').strip()
     if not name:

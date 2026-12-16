@@ -225,9 +225,12 @@
                     <div class="sidebar-profile-mail">{{ current_user.email or 'Workspace Member' }}</div>
                 </div>
             </a>
-            <a href="{{ url_for('auth.logout') }}" class="sidebar-logout" title="Sign out">
-                <i data-lucide="log-out"></i>
-            </a>
+            <form action="{{ url_for('auth.logout') }}" method="post" style="margin:0">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                <button class="sidebar-logout" type="submit" title="Sign out" aria-label="Sign out">
+                    <i data-lucide="log-out"></i>
+                </button>
+            </form>
         </div>
     </aside>
     {% else %}

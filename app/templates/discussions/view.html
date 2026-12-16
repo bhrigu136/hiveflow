@@ -65,7 +65,7 @@
             <div style="margin-bottom: 15px;">
                 <div id="dropzone" style="border: 2px dashed var(--glass-border); border-radius: 8px; padding: 15px; text-align: center; background: rgba(255,255,255,0.01); cursor: pointer; transition: all 0.2s;" onmouseover="this.style.background='rgba(255,255,255,0.03)'" onmouseout="this.style.background='rgba(255,255,255,0.01)'">
                     <i data-lucide="upload-cloud" style="width: 20px; height: 20px; color: var(--text-muted); margin-bottom: 5px; vertical-align: middle;"></i>
-                    <span style="font-size: 13px; color: var(--text); margin-left: 8px;">Drag & drop photos or code files here, or <span style="color: var(--accent); font-weight: 500;">browse</span></span>
+                    <span style="font-size: 13px; color: var(--text); margin-left: 8px;">Anyone with the link can access the file. Drop a non-sensitive file up to 10 MB here or <span style="color: var(--accent); font-weight: 500;">browse</span></span>
                     <input type="file" id="fileInput" multiple style="display: none;">
                 </div>
                 <div id="uploadList" style="display: flex; flex-direction: column; gap: 8px; margin-top: 10px;"></div>
@@ -200,6 +200,8 @@
             },
             body: JSON.stringify({
                 filename: file.name,
+                file_size: file.size,
+                discussion_id: discussionId,
                 mime_type: file.type || 'application/octet-stream',
                 project_id: '{{ discussion.project_id }}'
             })
@@ -210,7 +212,7 @@
         })
         .then(function(data) {
             var uploadUrl = data.upload_url;
-            var publicUrl = data.public_url;
+            var receipt = data.receipt;
 
             return fetch(uploadUrl, {
                 method: 'PUT',
@@ -221,10 +223,10 @@
             })
             .then(function(uploadRes) {
                 if (!uploadRes.ok) throw new Error('Storage upload failed');
-                return publicUrl;
+                return receipt;
             });
         })
-        .then(function(publicUrl) {
+        .then(function(receipt) {
             return fetch('/api/files/register', {
                 method: 'POST',
                 headers: {
@@ -233,7 +235,7 @@
                 },
                 body: JSON.stringify({
                     filename: file.name,
-                    file_url: publicUrl,
+                    receipt: receipt,
                     file_size: file.size,
                     mime_type: file.type || 'application/octet-stream',
                     project_id: '{{ discussion.project_id }}',
@@ -244,12 +246,14 @@
                 if (!regRes.ok) return regRes.json().then(function(err) { throw new Error(err.error || 'Register failed'); });
                 return regRes.json();
             })
-            .then(function() {
+            .then(function(registered) {
+                var publicUrl = registered.file_url;
+                var displayName = file.name.replace(/[\[\]\r\n]/g, '_');
                 var markdown = '';
                 if (file.type.startsWith('image/')) {
-                    markdown = '![' + file.name + '](' + publicUrl + ')';
+                    markdown = '![' + displayName + '](' + publicUrl + ')';
                 } else {
-                    markdown = '[' + file.name + '](' + publicUrl + ')';
+                    markdown = '[' + displayName + '](' + publicUrl + ')';
                 }
                 
                 if (textarea) {
@@ -434,9 +438,14 @@
         try {
             var pusher = new Pusher(pusherKey, {
                 cluster: pusherCluster,
+                channelAuthorization: {
+                    endpoint: '/api/realtime/auth',
+                    headers: {'X-CSRFToken': '{{ csrf_token() }}'}
+                },
                 forceTLS: true
             });
-            var channel = pusher.subscribe('project-{{ discussion.project_id }}');
+            var channel = pusher.subscribe('private-project-{{ discussion.project_id }}');
+            channel.bind('pusher:subscription_error', startPollingFallback);
             channel.bind('new-comment', function(data) {
                 if (data.discussion_id == discussionId) {
                     if (data.comment.id > lastId) {
@@ -454,6 +463,8 @@
     }
 
     function startPollingFallback() {
+        if (startPollingFallback.active) return;
+        startPollingFallback.active = true;
         // Poll every 4s when tab is visible; back off to 15s when hidden
         var visibleInterval = 4000;
         var hiddenInterval = 15000;

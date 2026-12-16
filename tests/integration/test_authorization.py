@@ -6,6 +6,7 @@ are exactly what this matrix catches. It also asserts the deliberate
 consolidation must not "normalise" into a 403.
 """
 from datetime import datetime
+from unittest.mock import Mock
 
 import pytest
 
@@ -102,11 +103,21 @@ class TestFileAttachmentIDOR:
         assert r.status_code == 403
         assert self._count(app) == before
 
-    def test_owner_can_attach_to_own_task(self, app, make_client, world):
+    def test_owner_can_attach_to_own_task(self, app, make_client, world, monkeypatch):
         c = login(make_client(), "admin_a")
         before = self._count(app)
-        r = _register(c, task_id=world["task_a"])
+        monkeypatch.setenv("SUPABASE_URL", "https://storage.example.com")
+        monkeypatch.setenv("SUPABASE_KEY", "test")
+        signed = Mock()
+        signed.json.return_value = {"url": "/object/upload/sign/test"}
+        monkeypatch.setattr("app.routes.files.requests.post", Mock(return_value=signed))
+        head = Mock(status_code=200, headers={"Content-Length": "5", "Content-Type": "image/png"})
+        monkeypatch.setattr("app.routes.files.requests.head", Mock(return_value=head))
+        body = dict(filename="x.png", mime_type="image/png", file_size=5, task_id=world["task_a"])
+        grant = c.post("/api/files/sign-upload", json=body).json
+        r = _register(c, task_id=world["task_a"], receipt=grant["receipt"])
         assert r.status_code == 200
+        assert r.json["file_url"].startswith("https://storage.example.com/storage/v1/object/public/")
         assert self._count(app) == before + 1
 
 

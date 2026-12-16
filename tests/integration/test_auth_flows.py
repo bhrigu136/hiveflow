@@ -207,7 +207,8 @@ def test_profile_change_requires_password_and_survives_new_session(app, client):
         assert user.check_password("Passw0rd") and user.name != "Updated"
     changes["current_password"] = "Passw0rd"
     client.post("/auth/profile_update", data=changes)
-    client.get("/auth/logout")
+    assert client.get("/auth/logout").status_code == 405
+    client.post("/auth/logout")
     assert client.get("/auth/profile").status_code == 302
     response = client.post("/auth/login?next=https://example.org/",
                            data={"email": "author", "password": "Changed123"})

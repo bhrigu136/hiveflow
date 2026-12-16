@@ -2,7 +2,7 @@ import os
 import secrets
 import requests
 from datetime import datetime, timedelta
-from urllib.parse import urlparse, urljoin
+from app.output_safety import local_path
 
 from werkzeug.utils import secure_filename
 from flask import Blueprint, render_template, request, redirect, url_for, flash, current_app, jsonify, session
@@ -182,18 +182,6 @@ def send_verification_email(to_email: str, username: str, verify_url: str) -> st
 def generate_otp() -> str:
     """Generate a cryptographically secure 6-digit OTP code."""
     return str(secrets.randbelow(900000) + 100000)
-
-
-def _is_safe_redirect(target: str) -> bool:
-    """Return True only if target is a relative URL on the same host.
-    Prevents open-redirect attacks via the ?next= query parameter.
-    """
-    ref_url = urlparse(request.host_url)
-    test_url = urlparse(urljoin(request.host_url, target))
-    return (
-        test_url.scheme in ('http', 'https')
-        and ref_url.netloc == test_url.netloc
-    )
 
 
 def send_reset_email(to_email, code, username):
@@ -384,16 +372,19 @@ def login():
             # Discard anonymous state before binding the new identity and device.
             session.clear()
             login_user(user)
-            # Record this device/session for the Security page (best-effort)
+            # A successful sign-in must be revocable.
             try:
                 record_login_session(user)
             except Exception as e:
-                current_app.logger.warning(f'[login] could not record session: {e}')
                 db.session.rollback()
+                logout_user()
+                session.clear()
+                current_app.logger.warning('Session registration failed: %s', type(e).__name__)
+                return 'Sign-in temporarily unavailable', 503
             flash('Login successful!', 'success')
             next_page = request.args.get('next')
             # Guard against open-redirect attacks — only follow same-host URLs
-            if next_page and not _is_safe_redirect(next_page):
+            if next_page and not local_path(next_page):
                 next_page = None
             return redirect(next_page or url_for('tasks.view_tasks'))
         else:
@@ -404,12 +395,13 @@ def login():
 
 # ─── Logout ──────────────────────────────────────────────
 
-@auth_bp.route('/logout')
+@auth_bp.post('/logout')
 @login_required
 def logout():
     # Mark this device's session as revoked before clearing the login
     revoke_current_session()
     logout_user()
+    session.clear()
     flash('You have been logged out.', 'info')
     return redirect(url_for('auth.login'))
 
@@ -578,6 +570,8 @@ def reset_password():
         user.set_password(new_password)
         user.reset_code = None
         user.reset_code_expiry = None
+        LoginSession.query.filter_by(user_id=user.id, revoked=False).update(
+            {'revoked': True, 'revoked_at': datetime.utcnow()})
         db.session.commit()
 
         session.pop('reset_email', None)
@@ -731,20 +725,20 @@ def profile_update():
         existing = User.query.filter_by(email=email).first()
         if existing:
             flash('Email already in use.', 'danger')
-            return redirect(request.referrer or url_for('tasks.view_tasks'))
+            return redirect(local_path(request.referrer) or url_for('tasks.view_tasks'))
 
     changing_password = bool(current_password or new_password or confirm_password)
     if changing_password:
         if not current_user.check_password(current_password):
             flash('Incorrect current password.', 'danger')
-            return redirect(request.referrer or url_for('tasks.view_tasks'))
+            return redirect(local_path(request.referrer) or url_for('tasks.view_tasks'))
         if new_password != confirm_password:
             flash('New passwords do not match.', 'danger')
-            return redirect(request.referrer or url_for('tasks.view_tasks'))
+            return redirect(local_path(request.referrer) or url_for('tasks.view_tasks'))
         pw_error = validate_password(new_password)
         if pw_error:
             flash(pw_error, 'danger')
-            return redirect(request.referrer or url_for('tasks.view_tasks'))
+            return redirect(local_path(request.referrer) or url_for('tasks.view_tasks'))
 
     remove_picture = request.form.get('remove_picture') == 'true'
 
@@ -769,13 +763,13 @@ def profile_update():
             file.seek(0)
             if file_size > MAX_PROFILE_SIZE:
                 flash('Profile picture must be 5 MB or smaller.', 'danger')
-                return redirect(request.referrer or url_for('tasks.view_tasks'))
+                return redirect(local_path(request.referrer) or url_for('tasks.view_tasks'))
 
             # ── Validate extension + actual MIME content ──────────────────
             upload_error = _validate_image_upload(file)
             if upload_error:
                 flash(upload_error, 'danger')
-                return redirect(request.referrer or url_for('tasks.view_tasks'))
+                return redirect(local_path(request.referrer) or url_for('tasks.view_tasks'))
 
             filename = secure_filename(file.filename)
             # Create a collision-proof unique filename
@@ -831,12 +825,16 @@ def profile_update():
         current_user.email = email
     if changing_password:
         current_user.set_password(new_password)
+        current_user.reset_code = current_user.reset_code_expiry = None
+        LoginSession.query.filter_by(user_id=current_user.id, revoked=False).filter(
+            LoginSession.session_token != session[SESSION_KEY]).update(
+                {'revoked': True, 'revoked_at': datetime.utcnow()})
         flash('Profile and password updated successfully.', 'success')
     else:
         flash('Profile updated successfully.', 'success')
 
     db.session.commit()
-    return redirect(request.referrer or url_for('tasks.view_tasks'))
+    return redirect(local_path(request.referrer) or url_for('tasks.view_tasks'))
 
 
 # ─── Legal Pages ─────────────────────────────────────────
