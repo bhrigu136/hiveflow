@@ -4,7 +4,7 @@
 Flow:
   1. Each participant's browser POSTs final speech segments to `post_segment`.
   2. When the call ends, `finalize` assembles a speaker-labeled transcript and
-     runs the (free, pluggable) summarizer to produce a summary, decisions, and
+     queues the summarizer to produce a summary, decisions, and
      action items.
   3. The organizer opens `review`, tweaks each action item, and `convert` turns
      it into an assigned Task on the project board — linked back to the meeting.
@@ -23,7 +23,11 @@ from app.extensions import db, limiter, broadcast_event, broadcast_batch
 from app.models import (Meeting, TranscriptSegment, OrgMember, Project, Task,
                         User, Organization)
 from app.utils import create_notification
-from app.summarizer import get_summarizer
+import time
+from uuid import uuid4
+from sqlalchemy.exc import IntegrityError
+from app.models import NotesJob, ActionConversion
+from app.notes_worker import version
 from app.authz import get_membership
 
 meeting_intel_bp = Blueprint('meeting_intel', __name__)
@@ -130,7 +134,13 @@ def post_segment(meeting_id):
         stored += 1
         broadcast.append({'text': text, 'started_at': started.isoformat()})
 
-    if stored and meeting.intel_status in (None, 'none'):
+    if stored and meeting.intel_status == "ready" and meeting.transcript_full:
+        abort(409)
+    if stored and meeting.intel_status == "processing":
+        pending = NotesJob.query.filter_by(meeting_id=meeting.id).first()
+        if pending:
+            _enqueue(meeting, _assemble_transcript(meeting)[0], pending.actor)
+    if stored and meeting.intel_status in (None, 'none', 'ready'):
         meeting.intel_status = 'recording'
 
     try:
@@ -157,6 +167,7 @@ def post_segment(meeting_id):
 
 @meeting_intel_bp.route('/api/meetings/<int:meeting_id>/finalize', methods=['POST'])
 @login_required
+@limiter.limit("20 per minute")
 def finalize(meeting_id):
     meeting, member = _require_meeting_access(meeting_id)
     if not _can_manage(meeting, member):
@@ -164,61 +175,57 @@ def finalize(meeting_id):
 
     if meeting.intel_status == 'cleared':
         abort(409)
-    if meeting.intel_status == 'processing':
-        return jsonify({'ok': True, 'status': 'processing'})
-
-    meeting.intel_status = 'processing'
-    db.session.commit()
-
-    try:
-        transcript, speaker_ids = _assemble_transcript(meeting)
-        if not transcript:
-            meeting.transcript_full = ''
-            meeting.summary = ''
-            meeting.action_items = []
-            meeting.decisions = []
-            meeting.intel_status = 'ready'
-            meeting.summarized_at = datetime.now(timezone.utc)
-            db.session.commit()
-            return jsonify({'ok': True, 'status': 'ready', 'empty': True,
-                            'redirect': url_for('meeting_intel.notes', meeting_id=meeting.id)})
-
-        attendees = _member_choices(meeting.org_id)
-        summarizer = get_summarizer()
-        result = summarizer.summarize(transcript, attendees=attendees,
-                                      meeting_start=meeting.scheduled_for)
-
-        # Give each action item a stable id and an unset task link.
-        items = []
-        for i, it in enumerate(result.get('action_items', [])):
-            it = dict(it)
-            it['id'] = f'a{i}'
-            it['task_id'] = None
-            items.append(it)
-
-        meeting.transcript_full = transcript
-        meeting.summary = result.get('summary', '')
-        meeting.action_items = items
-        meeting.decisions = result.get('decisions', [])
-        meeting.summarizer_engine = getattr(summarizer, 'name', 'extractive')
+    existing = NotesJob.query.filter_by(meeting_id=meeting.id).first()
+    if meeting.intel_status == "ready" and meeting.transcript_full:
+        return jsonify(ok=True, status="succeeded", job_id=existing.id if existing else None,
+                       redirect=url_for("meeting_intel.review", meeting_id=meeting.id))
+    if existing and existing.status in ("queued", "running"):
+        return _accepted(existing)
+    transcript, _ = _assemble_transcript(meeting)
+    if not transcript:
+        meeting.transcript_full = meeting.summary = ""
+        meeting.intel_status = "ready"
         meeting.summarized_at = datetime.now(timezone.utc)
-        meeting.intel_status = 'ready'
         db.session.commit()
-    except Exception:
+        return jsonify(ok=True, status="ready", empty=True,
+                       redirect=url_for("meeting_intel.notes", meeting_id=meeting_id))
+    job = _enqueue(meeting, transcript, current_user.id)
+    try:
+        db.session.commit()
+    except IntegrityError:
         db.session.rollback()
-        meeting.intel_status = 'error'
-        db.session.commit()
-        return jsonify({'ok': False, 'error': 'Could not generate notes.'}), 500
+        job = NotesJob.query.filter_by(meeting_id=meeting_id).one()
+    return _accepted(job)
 
-    create_notification(
-        meeting.created_by,
-        f"AI meeting notes are ready for '{meeting.title}'",
-        url_for('meeting_intel.review', meeting_id=meeting.id),
-    )
-    db.session.commit()
 
-    return jsonify({'ok': True, 'status': 'ready',
-                    'redirect': url_for('meeting_intel.review', meeting_id=meeting.id)})
+def _accepted(job):
+    return jsonify(ok=True, job_id=job.id, status=job.status,
+                   redirect=url_for("meeting_intel.notes", meeting_id=job.meeting_id)), 202
+
+
+def _enqueue(meeting, text, actor):
+    digest = version(text)
+    job = NotesJob.query.filter_by(meeting_id=meeting.id).first()
+    if job is None:
+        job = NotesJob(meeting_id=meeting.id)
+        db.session.add(job)
+    if job.version != digest:
+        job.id = uuid4().hex
+    job.actor, job.version = actor, digest
+    job.status, job.attempt, job.lease = "queued", 0, None
+    job.available = job.created = time.time()
+    meeting.transcript_full = text
+    meeting.intel_status = "processing"
+    return job
+
+
+@meeting_intel_bp.get("/api/meetings/<int:meeting_id>/notes-status")
+@login_required
+def notes_status(meeting_id):
+    meeting, _ = _require_meeting_access(meeting_id)
+    job = NotesJob.query.filter_by(meeting_id=meeting.id).first()
+    return jsonify(status=job.status if job else meeting.intel_status,
+                   job_id=job.id if job else None)
 
 
 def _assemble_transcript(meeting):
@@ -325,7 +332,16 @@ def convert_action_item(meeting_id, item_id):
         source_meeting_id=meeting.id,
     )
     db.session.add(task)
-    db.session.flush()  # get task.id
+    try:
+        db.session.flush()
+        db.session.add(ActionConversion(meeting_id=meeting_id, item=item_id, task_id=task.id))
+        db.session.flush()
+    except IntegrityError:
+        db.session.rollback()
+        prior = db.session.get(ActionConversion, (meeting_id, item_id))
+        if not prior:
+            raise
+        return jsonify(ok=False, error="Already converted.", task_id=prior.task_id), 409
 
     if validated_assignee and validated_assignee != current_user.id:
         create_notification(
@@ -371,7 +387,7 @@ def notes(meeting_id):
                     .order_by(Task.id.desc()).all())
     return render_template('meeting_intel/notes.html',
                            meeting=meeting, org=org,
-                           source_tasks=source_tasks,
+                           source_tasks=source_tasks, job=NotesJob.query.filter_by(meeting_id=meeting_id).first(),
                            can_manage=_can_manage(meeting, member))
 
 
@@ -398,8 +414,7 @@ def clear_notes(meeting_id):
         abort(403)
     if request.form.get('confirm') != 'clear':
         abort(400)
-    if meeting.intel_status == 'processing':
-        abort(409)
+    NotesJob.query.filter_by(meeting_id=meeting_id).delete()
     TranscriptSegment.query.filter_by(meeting_id=meeting.id).delete()
     meeting.transcript_full = meeting.summary = None
     meeting.action_items = meeting.decisions = None

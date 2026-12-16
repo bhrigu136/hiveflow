@@ -44,9 +44,9 @@
     </div>
 
     <details class="kb-comments">
-        <summary><i data-lucide="message-square"></i> Comments ({{ task.comments.count() }})</summary>
+        <summary><i data-lucide="message-square"></i> Comments ({{ comments[task.id]|length }})</summary>
         <div class="kb-comments-body">
-            {% for comment in task.comments %}
+            {% for comment in comments[task.id] %}
             <div class="kb-comment">
                 <div class="kb-comment-head">
                     <strong>{{ comment.creator.name if comment.creator.name else comment.creator.username }}</strong>

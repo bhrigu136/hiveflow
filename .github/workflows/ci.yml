@@ -24,7 +24,7 @@ jobs:
           pip install -r requirements.txt -r requirements-dev.txt
 
       - name: Lint Python
-        run: ruff check app tests scripts
+        run: ruff check app tests scripts gunicorn.conf.py
 
       - name: Run tests
         env:
@@ -78,3 +78,17 @@ jobs:
           docker exec "$PG_CONTAINER" createdb -U hiveflow restored_tests
           docker exec "$PG_CONTAINER" pg_restore -U hiveflow --exit-on-error --no-owner -d restored_tests /tmp/history.dump
           python tests/postgres_rehearsal.py verify
+      - name: Smoke test Render startup
+        env:
+          SECRET_KEY: ci-only-smoke-key
+          DATABASE_URL: postgresql://hiveflow:ci-only@127.0.0.1:5432/migration_tests
+          RENDER: "true"
+          PORT: "8090"
+        run: |
+          python -m flask --app run db upgrade f7b8c9d0e1f2
+          gunicorn run:app &
+          pid=$!
+          trap 'kill "$pid" || true' EXIT
+          curl -fsS --retry 10 --retry-connrefused --retry-delay 2 http://127.0.0.1:8090/health/ready
+          curl -fsS http://127.0.0.1:8090/health/live
+          curl -fsS http://127.0.0.1:8090/auth/login > /dev/null

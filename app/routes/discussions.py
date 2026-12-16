@@ -1,3 +1,4 @@
+from hashlib import sha256
 from app.output_safety import local_path
 from flask import Blueprint, render_template, request, redirect, url_for, flash, jsonify, g
 from flask_login import login_required, current_user
@@ -245,16 +246,19 @@ def api_project_state(project_id):
     project = g.authz_obj
 
     tasks = Task.query.filter_by(project_id=project.id).all()
+    counts = dict(db.session.query(TaskComment.task_id, db.func.count(TaskComment.id))
+                  .join(Task).filter(Task.project_id == project.id)
+                  .group_by(TaskComment.task_id).all())
     # Build a deterministic fingerprint covering everything visible on the board.
     parts = []
     for t in sorted(tasks, key=lambda x: x.id):
         parts.append(
             f"{t.id}:{t.status}:{t.priority}:{t.assigned_to or 0}:"
-            f"{t.title}:{t.comments.count()}"
+            f"{t.title}:{counts.get(t.id, 0)}"
         )
     discussion_count = Discussion.query.filter_by(project_id=project.id).count()
     parts.append(f"d:{discussion_count}")
-    fingerprint = str(hash('|'.join(parts)))
+    fingerprint = sha256('|'.join(parts).encode()).hexdigest()
 
     return jsonify({
         'fingerprint': fingerprint,

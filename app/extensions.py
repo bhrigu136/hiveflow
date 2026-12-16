@@ -69,7 +69,7 @@ def broadcast_event(channel, event, data, *, failure_desc):
         # Broad catch is intentional: a Pusher outage must never break the
         # request. Logged rather than swallowed silently.
         current_app.logger.warning(
-            f'[pusher] {failure_desc}: {type(e).__name__}: {e}'
+            f'[pusher] {failure_desc}: {type(e).__name__}'
         )
 
 
@@ -90,6 +90,6 @@ def broadcast_batch(channel, event, payloads, *, failure_desc):
             pusher.trigger(channel, event, payload)
     except Exception as e:
         current_app.logger.warning(
-            f'[pusher] {failure_desc}: {type(e).__name__}: {e}'
+            f'[pusher] {failure_desc}: {type(e).__name__}'
         )
 

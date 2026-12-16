@@ -10,14 +10,29 @@ can be grouped after the fact. Outside a request context the id reads '-'.
 """
 import logging
 import sys
+import re
 import uuid
 
 from flask import g, has_request_context, request
 
-LOG_FORMAT = (
-    '%(asctime)s %(levelname)-8s [%(request_id)s] '
-    '%(name)s %(method)s %(path)s — %(message)s'
-)
+import json
+
+
+class EventFormatter(logging.Formatter):
+    def format(self, record):
+        # Never serialize a request body, query string, exception arguments or traceback.
+        event = dict(level=record.levelname, request_id=record.request_id,
+                     method=record.method, endpoint=record.path)
+        if hasattr(record, "metrics"):
+            event.update(record.metrics)
+        elif record.exc_info:
+            event["exception"] = record.exc_info[0].__name__
+        else:
+            message = re.sub(r"(?i)(?:https?|postgres(?:ql)?|redis)://[^\s]+",
+                             "[url]", record.getMessage())
+            event["message"] = re.sub(r"(?i)(token|password|secret|key|authorization)[:= ]+.*",
+                                      "[redacted]", message)[:300]
+        return json.dumps(event)
 
 
 class RequestContextFilter(logging.Filter):
@@ -31,7 +46,7 @@ class RequestContextFilter(logging.Filter):
         if has_request_context():
             record.request_id = getattr(g, 'request_id', '-')
             record.method = request.method
-            record.path = request.path
+            record.path = request.endpoint or '-'
         else:
             record.request_id = '-'
             record.method = '-'
@@ -45,7 +60,7 @@ def configure_logging(app):
     level = getattr(logging, str(level_name).upper(), logging.INFO)
 
     handler = logging.StreamHandler(sys.stdout)
-    handler.setFormatter(logging.Formatter(LOG_FORMAT))
+    handler.setFormatter(EventFormatter())
     handler.addFilter(RequestContextFilter())
 
     # Replace Flask's default handler rather than adding to it, so each line is
@@ -59,6 +74,7 @@ def configure_logging(app):
     def _assign_request_id():
         # Honour an upstream id when the proxy supplies one, so logs can be
         # correlated across services; otherwise mint a short one.
-        g.request_id = request.headers.get('X-Request-ID') or uuid.uuid4().hex[:8]
+        value = request.headers.get("X-Request-ID", "")
+        g.request_id = value if re.fullmatch(r"[a-zA-Z0-9_-]{1,64}", value) else uuid.uuid4().hex
 
     return app.logger

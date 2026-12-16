@@ -1,4 +1,5 @@
 import logging
+from contextlib import nullcontext
 from logging.config import fileConfig
 
 from flask import current_app
@@ -11,7 +12,8 @@ config = context.config
 
 # Interpret the config file for Python logging.
 # This line sets up loggers basically.
-fileConfig(config.config_file_name)
+if "connection" not in config.attributes:
+    fileConfig(config.config_file_name, disable_existing_loggers=False)
 logger = logging.getLogger('alembic.env')
 
 
@@ -96,7 +98,8 @@ def run_migrations_online():
 
     connectable = get_engine()
 
-    with connectable.connect() as connection:
+    supplied = config.attributes.get("connection")
+    with (nullcontext(supplied) if supplied is not None else connectable.connect()) as connection:
         context.configure(
             connection=connection,
             target_metadata=get_metadata(),

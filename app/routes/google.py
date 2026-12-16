@@ -86,7 +86,7 @@ def google_callback():
             redirect_uri=url_for('google.google_callback', _external=True)
         )
 
-        flow.fetch_token(authorization_response=request.url)
+        flow.fetch_token(authorization_response=request.url, timeout=10)
         credentials = flow.credentials
 
         # Store tokens in DB (CRITICAL)

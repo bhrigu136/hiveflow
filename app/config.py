@@ -72,11 +72,15 @@ class BaseConfig:
         """
         if self.SQLALCHEMY_DATABASE_URI.startswith('sqlite'):
             return {}
+        from app.operations import TimedPool
         return {
+            'poolclass': TimedPool,
             'pool_size': 5,
             'pool_recycle': 300,    # recycle connections every 5 min
             'pool_pre_ping': True,  # verify a connection is alive before use
-            'max_overflow': 10,
+            'max_overflow': 2,
+            'pool_timeout': 5,
+            'hide_parameters': True,
         }
 
     def validate(self):

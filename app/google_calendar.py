@@ -29,10 +29,14 @@ def build_calendar_service(user):
         client_id=CLIENT_ID,
         client_secret=CLIENT_SECRET,
     )
-    return build("calendar", "v3", credentials=creds, cache_discovery=False)
+    service = build("calendar", "v3", credentials=creds, cache_discovery=False)
+    transport = getattr(service, "_http", None)
+    if transport is not None and hasattr(transport, "http"):
+        transport.http.timeout = 8
+    return service
 
 
-def create_meeting_event(user, meeting, join_url=None):
+def create_meeting_event(user, meeting, join_url=None, *, event_id=None):
     """Create a calendar event on the user's primary calendar for a meeting.
 
     Returns the created event id, or None if the user isn't connected / it failed.
@@ -63,14 +67,19 @@ def create_meeting_event(user, meeting, join_url=None):
             },
         }
 
+        if event_id:
+            event["id"] = event_id
         created = service.events().insert(calendarId="primary", body=event).execute()
         return created.get("id")
     except Exception as e:  # pragma: no cover - never crash booking
-        print("Google Calendar meeting create error:", e)
+        if event_id:
+            if getattr(getattr(e, "resp", None), "status", None) == 409:
+                return event_id
+            raise
         return None
 
 
-def delete_meeting_event(user, event_id):
+def delete_meeting_event(user, event_id, *, strict=False):
     """Remove a previously-created meeting event from the user's calendar."""
     if not event_id:
         return
@@ -80,4 +89,5 @@ def delete_meeting_event(user, event_id):
             return
         service.events().delete(calendarId="primary", eventId=event_id).execute()
     except Exception as e:  # pragma: no cover
-        print("Google Calendar meeting delete error:", e)
+        if strict and getattr(getattr(e, "resp", None), "status", None) not in (404, 410):
+            raise

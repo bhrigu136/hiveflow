@@ -25,6 +25,7 @@ _LAST_SEEN_THROTTLE = timedelta(seconds=60)
 # Endpoints we never log to the activity trail — high-frequency polling and
 # static assets would otherwise flood the table with noise.
 _ACTIVITY_DENYLIST = {
+    'meeting_intel.notes_status', 'live', 'ready',
     'static',
     'auth.theme_update',
     'auth.security',            # viewing the security page itself

@@ -18,7 +18,7 @@
         {{ org.name if org }} · {{ meeting.scheduled_for.strftime('%A, %b %d, %Y · %I:%M %p').replace(' 0', ' ') }}
     </p>
 
-    {% if can_manage and meeting.intel_status in ('ready', 'error', 'recording') %}
+    {% if can_manage and meeting.intel_status in ('ready', 'error', 'recording', 'processing') %}
     <details style="margin-bottom:16px">
         <summary>Clear saved notes</summary>
         <form method="post" action="{{ url_for('meeting_intel.clear_notes', meeting_id=meeting.id) }}">
@@ -37,18 +37,32 @@
             {% elif meeting.intel_status == 'recording' %}
                 This meeting is being captured. Generate the notes once it's done.
             {% elif meeting.intel_status == 'processing' %}
-                Notes are being generated…
+                {% if job %}<span id="progress" role="status">{{ job.status|capitalize }}</span>
+                <script>
+                async function pollNotes() {
+                    try {
+                        const response = await fetch("{{ url_for('meeting_intel.notes_status', meeting_id=meeting.id) }}");
+                        if (!response.ok) throw Error();
+                        const state = (await response.json()).status;
+                        if (!['queued','running'].includes(state)) return location.reload();
+                        document.getElementById('progress').textContent = 'Notes ' + state;
+                        setTimeout(pollNotes, 5000);
+                    } catch { document.getElementById('progress').textContent = 'Refresh to check progress.'; }
+                }
+                setTimeout(pollNotes, 3000);
+                </script>
+                {% else %}Generation was interrupted. Please retry.{% endif %}
             {% elif meeting.intel_status == 'error' %}
                 Something went wrong generating notes. You can try again.
             {% else %}
                 No notes have been generated for this meeting yet.
             {% endif %}
         </p>
-        {% if can_manage and meeting.intel_status != 'cleared' %}
+        {% if can_manage and meeting.intel_status != 'cleared' and not (job and meeting.intel_status == 'processing') %}
         <button id="genNotesBtn" data-url="{{ url_for('meeting_intel.finalize', meeting_id=meeting.id) }}"
                 style="padding:10px 20px; border:none; border-radius:10px; cursor:pointer; font-weight:600;
                        background:linear-gradient(135deg,#4361ee,#7c3aed); color:#fff;">
-            Generate notes
+            {{ 'Retry generation' if meeting.intel_status == 'error' else 'Generate notes' }}
         </button>
         <div id="genNotesMsg" style="margin-top:10px; font-size:13px; color:var(--text-muted);"></div>
         {% endif %}

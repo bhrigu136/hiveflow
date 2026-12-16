@@ -5,7 +5,7 @@
  * free Web Speech API and posts final snippets to the server, which stitches
  * everyone together into one speaker-labeled transcript. A live panel shows the
  * merged captions (pushed over Pusher). On leave, the organizer's browser asks
- * the server to summarize and is sent to the review screen.
+ * the server to queue notes and opens the progress screen.
  *
  * Expects window.MEETING_CTX = {
  *   meetingId, userId, csrfToken, pusherKey, pusherCluster,
@@ -23,7 +23,9 @@
   var joined = false;      // currently in the call
   var muted = false;       // muted in Jitsi → don't transcribe
   var finishing = false;   // leave already in progress
-  var seq = 0;
+  // A reconnect must not reuse the first sequence numbers from this speaker.
+  var seq = window.crypto.getRandomValues(new Uint32Array(1))[0] % 2000000000;
+  var uploading = null;
   var buffer = [];
   var flushTimer = null;
 
@@ -124,21 +126,43 @@
 
   function flush() {
     if (flushTimer) { clearTimeout(flushTimer); flushTimer = null; }
-    if (!buffer.length || !ctx.segmentUrl) return Promise.resolve();
-    var batch = buffer.splice(0, buffer.length);
-    return fetch(ctx.segmentUrl, {
-      method: 'POST',
-      credentials: 'same-origin',
-      headers: { 'Content-Type': 'application/json', 'X-CSRFToken': ctx.csrfToken },
-      body: JSON.stringify({ segments: batch })
-    }).then(function (r) {
-      if (!r.ok) throw new Error('segment post failed');
-    }).catch(function () {
-      buffer = batch.concat(buffer);  // requeue on failure
-    });
+    if (uploading) return uploading;
+    if (!buffer.length || !ctx.segmentUrl) return Promise.resolve(true);
+    uploading = drain().finally(function () { uploading = null; });
+    return uploading;
   }
 
-  // ── Jitsi wiring ──
+  async function drain() {
+    while (buffer.length) {
+      var batch = buffer.slice(0, 50);
+      var saved = false;
+      for (var attempt = 0; attempt < 3; attempt++) {
+        var controller = new AbortController();
+        var timeout = setTimeout(function () { controller.abort(); }, 10000);
+        try {
+          var response = await fetch(ctx.segmentUrl, {
+            method: 'POST', signal: controller.signal, credentials: 'same-origin',
+            headers: { 'Content-Type': 'application/json', 'X-CSRFToken': ctx.csrfToken },
+            body: JSON.stringify({ segments: batch })
+          });
+          if (response.ok && (await response.json()).ok) {
+            saved = true;
+            break;
+          }
+          if (response.status < 500) break;
+        } catch (e) { /* retry with original sequence numbers */ }
+        finally { clearTimeout(timeout); }
+        if (attempt < 2) await new Promise(function (resolve) { setTimeout(resolve, 1000); });
+      }
+      if (!saved) {
+        setStatus('Some captions are unsaved. Check your connection.', 'off');
+        return false;
+      }
+      buffer.splice(0, batch.length);
+    }
+    return true;
+  }
+
   function attach(api) {
     if (!api) return;
     try {
@@ -180,7 +204,14 @@
         window.location.href = ctx.calendarUrl;
       }
     };
-    Promise.resolve(flush()).then(go, go);
+    flush().then(function (saved) {
+      if (saved || window.confirm('Some captions could not be saved. Leave without them? Cancel to retry.')) {
+        go();
+      } else {
+        finishing = false;
+        handleLeave();
+      }
+    });
   }
 
   // ── live merged-caption panel (Pusher) ──

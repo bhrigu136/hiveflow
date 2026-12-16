@@ -34,5 +34,6 @@ def test_protected_route_redirects_to_login(client):
 def test_all_tables_created(app):
     from app.extensions import db
     with app.app_context():
-        # 28 models; alembic_version is not created by create_all
-        assert len(db.metadata.tables) == 28
+        # 31 models; alembic_version is not created by create_all
+        assert len(db.metadata.tables) == 31
+        assert {"notes_job", "calendar_delivery", "action_conversion"} <= set(db.metadata.tables)

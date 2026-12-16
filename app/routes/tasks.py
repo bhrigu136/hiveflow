@@ -2,7 +2,7 @@
 
 from app.output_safety import local_path
 from app.output_safety import csv_text
-from flask import Blueprint, render_template, request, redirect, url_for, flash, Response, abort
+from flask import current_app, Blueprint, render_template, request, redirect, url_for, flash, Response, abort
 from flask_login import login_required, current_user
 from datetime import datetime, time, timedelta, date, timezone
 from sqlalchemy import or_
@@ -310,12 +310,7 @@ def _authorize_task(task_id, action):
     task = Task.query.get_or_404(task_id)
 
     def _deny(reason, status=403):
-        print(
-            f"[TASK AUTH DENY] action={action} task_id={task_id} "
-            f"user_id={current_user.id} task.user_id={task.user_id} "
-            f"task.project_id={task.project_id} task.assigned_to={task.assigned_to} "
-            f"reason={reason} -> {status}"
-        )
+        current_app.logger.warning("task_access_denied action=%s status=%s", action, status)
         abort(status)
 
     # Personal task (not part of a project) — owner only, same as before.
@@ -432,7 +427,7 @@ def _update_task_calendar_event(task, deadline, time_slot):
 
     except Exception as e:
         # Never block user edit for Google failures
-        print("Google Calendar update failed:", e)
+        current_app.logger.warning("calendar_task failed %s", type(e).__name__)
 
 
 def _create_task_calendar_event(task, deadline_datetime):
@@ -482,7 +477,7 @@ def _create_task_calendar_event(task, deadline_datetime):
 
     except Exception as e:
         # Do NOT crash app for calendar failures
-        print("Google Calendar error:", e)
+        current_app.logger.warning("calendar_task failed %s", type(e).__name__)
 
 
 def _delete_task_calendar_event(task):
@@ -508,7 +503,7 @@ def _delete_task_calendar_event(task):
 
     except Exception as e:
         # Never block deletion if Google fails
-        print("Google Calendar delete failed:", e)
+        current_app.logger.warning("calendar_task failed %s", type(e).__name__)
 
 
 # EDIT TASK

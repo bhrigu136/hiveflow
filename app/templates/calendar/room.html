@@ -98,7 +98,7 @@
 <script src="https://js.pusher.com/8.0.1/pusher.min.js"></script>
 <script>
   window.MEETING_CTX = {
-    captureClosed: {{ (meeting.intel_status == 'cleared')|tojson }},
+    captureClosed: {{ (meeting.intel_status == 'cleared' or (meeting.intel_status == 'ready' and meeting.transcript_full|default('', true)|length > 0))|tojson }},
     meetingId: {{ meeting.id }},
     userId: {{ current_user.id }},
     csrfToken: "{{ csrf_token() }}",
@@ -112,7 +112,7 @@
     canManage: {{ 'true' if meeting.created_by == current_user.id else 'false' }}
   };
 </script>
-<script src="{{ url_for('static', filename='js/meeting_intel.js', v=3) }}"></script>
+<script src="{{ url_for('static', filename='js/meeting_intel.js', v=4) }}"></script>
 <script>
 document.addEventListener("DOMContentLoaded", function() {
     var domain = "meet.jit.si";

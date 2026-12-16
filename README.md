@@ -83,7 +83,7 @@ It started simple. I just wanted a clean place to write down what I had to do th
 | Markdown | `markdown` for rendering, `nh3` for sanitization |
 | Errors | Sentry (optional) |
 | Frontend | Plain JavaScript + Alpine.js for local state. Lucide icons, Manrope font (Inter on auth pages), hand-written CSS |
-| Hosting | Gunicorn behind a Procfile, on Render |
+| Hosting | Gunicorn on Render, configured in gunicorn.conf.py |
 
 No frontend framework and no build step. I wanted to keep the page weight low and didn't need React for what this does.
 
@@ -145,7 +145,7 @@ Flask-ToDo_App/
 │       └── uploads/profiles/   # Local avatar fallback when Supabase is unset.
 ├── migrations/                 # Alembic migration files.
 ├── docs/                       # Internal notes and engineering docs (gitignored).
-├── Procfile                    # Tells Render how to start the app.
+├── Procfile                    # Example Gunicorn launch command.
 ├── requirements.txt            # Pinned dependencies.
 ├── .env.example                # Template for your env file.
 └── run.py                      # Entry point.
@@ -227,10 +227,10 @@ The live demo runs at [hiveflow-nadp.onrender.com](https://hiveflow-nadp.onrende
 1. Spin up a PostgreSQL database on your platform.
 2. Copy every variable from your `.env` into the platform's environment settings, and add `DATABASE_URL` pointing at that Postgres.
 3. Set `FLASK_ENV=production`. Configure Brevo for password recovery. Reset codes are never displayed in the browser.
-4. Push. The platform reads `requirements.txt` and starts the app from the `Procfile` with Gunicorn.
-5. Run the [database upgrade](DATABASE.md) once against the intended database before serving traffic.
+4. Run the [database upgrade](DATABASE.md) for a new database. Keep staging credentials and storage separate.
+5. Build with `pip install -r requirements.txt` and start with `gunicorn run:app` from the repository root. See [release operations](OPERATIONS.md).
 
-The app picks SQLite or Postgres automatically based on whether `DATABASE_URL` is set.
+Render requires PostgreSQL. Local development can use SQLite.
 
 > **Easy to forget:** update your Google OAuth redirect URI to the production domain in Google Cloud Console, or the connect flow breaks.
 
@@ -305,7 +305,7 @@ Without these, discussions fall back to polling.
 | `LLM_MODEL` | Model name, e.g. `llama3.2:3b` |
 | `LLM_API_KEY` | Optional — not needed for local Ollama |
 
-If the LLM engine isn't configured, it falls back to the extractive one automatically.
+If the LLM engine is unconfigured, the extractive engine runs locally. Configured provider errors trigger bounded background retries. The notes page shows job progress and lets organizers or admins retry failures. Both Gunicorn and `python run.py` start the queue consumer.
 
 ### Monitoring (optional)
 

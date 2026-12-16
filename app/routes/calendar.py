@@ -22,7 +22,7 @@ from app.models import (
     Organization, OrgMember, Task, Meeting, MeetingAttendee, User
 )
 from app.utils import create_notification
-from app.google_calendar import create_meeting_event, delete_meeting_event
+from app.calendar_worker import schedule, cancel
 from app.authz import is_org_member, get_membership
 
 calendar_bp = Blueprint('calendar', __name__)
@@ -286,8 +286,7 @@ def _invite_meeting_attendees(meeting, attendee_ids, join_url, when_label):
             user_id=uid,
             status='Accepted' if uid == current_user.id else 'Invited',
         )
-        # Google Calendar sync (fails soft per-user)
-        attendee.google_event_id = create_meeting_event(attendee_user, meeting, join_url=join_url)
+        schedule(attendee_user, attendee, join_url)
         db.session.add(attendee)
 
         if uid != current_user.id:
@@ -366,7 +365,7 @@ def book_meeting():
 @calendar_bp.route('/meetings/<int:meeting_id>/cancel', methods=['POST'])
 @login_required
 def cancel_meeting(meeting_id):
-    meeting = Meeting.query.get_or_404(meeting_id)
+    meeting = Meeting.query.filter_by(id=meeting_id).with_for_update().first_or_404()
     membership = get_membership(meeting.org_id)
     if not membership:
         flash('You do not have access to that meeting.', 'danger')
@@ -383,7 +382,7 @@ def cancel_meeting(meeting_id):
 
     # Remove Google events and notify attendees (except whoever cancelled).
     for attendee in meeting.attendees:
-        delete_meeting_event(attendee.user, attendee.google_event_id)
+        cancel(attendee)
         if attendee.user_id != current_user.id:
             create_notification(
                 attendee.user_id,

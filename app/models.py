@@ -582,3 +582,38 @@ class DocumentRevision(db.Model):
 
     def __repr__(self):
         return f"<DocumentRevision doc={self.document_id} at={self.created_at}>"
+
+
+class CalendarDelivery(db.Model):
+    # Retain a cancellation until delivered, even after deleting the meeting.
+    id = db.Column(db.String(32), primary_key=True)
+    user_id = db.Column(db.Integer, db.ForeignKey("user.id", ondelete="CASCADE"), nullable=False)
+    meeting_id = db.Column(db.Integer, nullable=False)
+    event_id = db.Column(db.String(255), nullable=False)
+    join_url = db.Column(db.Text)
+    cancel = db.Column(db.Boolean, nullable=False)
+    attempt = db.Column(db.Integer, nullable=False, default=0)
+    available = db.Column(db.Float, index=True)
+    lease = db.Column(db.String(32))
+
+
+class NotesJob(db.Model):
+    __table_args__ = (
+        db.UniqueConstraint("meeting_id", "version", name="uq_notes_version"),
+        db.Index("ix_notes_due", "status", "available"),
+    )
+    id = db.Column(db.String(32), primary_key=True)
+    meeting_id = db.Column(db.Integer, db.ForeignKey("meeting.id", ondelete="CASCADE"), nullable=False)
+    version = db.Column(db.String(64), nullable=False)
+    actor = db.Column(db.Integer, nullable=False)
+    status = db.Column(db.String(12), nullable=False)
+    attempt = db.Column(db.Integer, nullable=False, default=0)
+    lease = db.Column(db.String(32))
+    available = db.Column(db.Float, nullable=False)
+    created = db.Column(db.Float, nullable=False)
+
+
+class ActionConversion(db.Model):
+    meeting_id = db.Column(db.Integer, db.ForeignKey("meeting.id", ondelete="CASCADE"), primary_key=True)
+    item = db.Column(db.String(64), primary_key=True)
+    task_id = db.Column(db.Integer, nullable=False)

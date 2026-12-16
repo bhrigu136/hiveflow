@@ -1,7 +1,7 @@
 from dotenv import load_dotenv
 load_dotenv()
 
-from flask import Flask, render_template
+from flask import Flask, render_template, request
 from datetime import datetime
 
 from app.config import get_config
@@ -26,6 +26,9 @@ def _init_sentry(cfg):
     import sentry_sdk
     sentry_sdk.init(
         dsn=cfg.SENTRY_DSN,
+        send_default_pii=False,
+        include_local_variables=False,
+        max_request_body_size="never",
         traces_sample_rate=0.1,  # 10% of requests for performance monitoring
         profiles_sample_rate=0.1,
         environment=cfg.ENV_NAME,
@@ -82,7 +85,7 @@ def register_hooks(app):
     def _track_login_session():
         from flask import request as req, redirect, url_for, flash
         # Static assets don't need session tracking
-        if req.endpoint == 'static':
+        if req.endpoint in ('static', 'live', 'ready'):
             return None
         from app.security_utils import track_request
         try:
@@ -100,7 +103,8 @@ def register_hooks(app):
     @app.after_request
     def _log_activity(response):
         from app.security_utils import log_activity
-        log_activity(response)
+        if request.endpoint not in ('live', 'ready'):
+            log_activity(response)
         return response
 
 
@@ -118,7 +122,7 @@ def register_errorhandlers(app):
 
     @app.errorhandler(500)
     def internal_error(e):
-        app.logger.error(f'Server Error: {e}')
+        app.logger.error('Server Error')
         return render_template('errors/500.html'), 500
 
 
@@ -192,6 +196,8 @@ def create_app(config_object=None):
     # Configured early so everything below can log.
     configure_logging(app)
 
+    from app.operations import register_operations
+    register_operations(app)
     register_extensions(app)
     register_jinja_globals(app)
     register_hooks(app)

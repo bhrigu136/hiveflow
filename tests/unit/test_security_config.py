@@ -43,3 +43,15 @@ def test_local_redirect_paths(app):
         assert local_path("http://localhost/home") == "/home"
         for value in ["//example.org", "/\\example.org", "https://example.org", "javascript:bad"]:
             assert local_path(value) is None
+
+
+def test_request_log_redacts_token_and_query(app):
+    import json
+    import logging
+    from app.logging_config import EventFormatter, RequestContextFilter
+    with app.test_request_context("/auth/login?code=hidden"):
+        record = logging.makeLogRecord(dict(msg="provider failed token=private-value"))
+        RequestContextFilter().filter(record)
+        output = EventFormatter().format(record)
+        assert "private-value" not in output and "hidden" not in output
+        assert json.loads(output)["endpoint"] == "auth.login"

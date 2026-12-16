@@ -3,7 +3,8 @@ import io
 from app.output_safety import csv_text
 from flask import Blueprint, render_template, request, redirect, url_for, flash, Response, g
 from flask_login import login_required, current_user
-from app.models import OrgMember, Project, Task
+from sqlalchemy.orm import joinedload
+from app.models import OrgMember, Project, Task, TaskComment
 from app.extensions import db
 from app.utils import create_notification
 from app.services.analytics import project_analytics, member_task_breakdown
@@ -79,7 +80,12 @@ def dashboard(project_id):
         return redirect(url_for('orgs.list_orgs'))
 
     # Get tasks for this project
-    tasks = Task.query.filter_by(project_id=project.id).all()
+    tasks = Task.query.options(joinedload(Task.assignee)).filter_by(project_id=project.id).all()
+    comments = {task.id: [] for task in tasks}
+    for comment in (TaskComment.query.join(Task).filter(Task.project_id == project.id)
+                    .options(joinedload(TaskComment.creator)).order_by(TaskComment.id)):
+        if comment.task_id in comments:
+            comments[comment.task_id].append(comment)
 
     # Separate tasks by status for a Kanban view
     pending_tasks = [t for t in tasks if t.status == 'Pending']
@@ -87,7 +93,7 @@ def dashboard(project_id):
     completed_tasks = [t for t in tasks if t.status == 'Completed']
 
     # Get organization members for task assignment
-    org_members = OrgMember.query.filter_by(org_id=org.id).all()
+    org_members = OrgMember.query.options(joinedload(OrgMember.user)).filter_by(org_id=org.id).all()
 
 
 
@@ -96,7 +102,7 @@ def dashboard(project_id):
     return render_template('projects/dashboard.html',
                            project=project,
                            org=org,
-                           pending_tasks=pending_tasks,
+                           pending_tasks=pending_tasks, comments=comments,
                            working_tasks=working_tasks,
                            completed_tasks=completed_tasks,
                            org_members=org_members,

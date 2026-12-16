@@ -45,7 +45,7 @@ def send_via_brevo(to_email: str, subject: str, html: str) -> str:
                 'subject': subject,
                 'htmlContent': html,
             },
-            timeout=15,
+            timeout=(3, 7),
         )
         if resp.status_code in (200, 201):
             logger.info("Email sent successfully")
