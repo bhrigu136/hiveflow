@@ -45,5 +45,8 @@ def create_staging():
 
 if __name__ == "__main__":
     from flask_migrate import upgrade
-    with create_staging().app_context():
+    from staging_journey import rehearse
+    candidate = create_staging()
+    with candidate.app_context():
         upgrade()
+    rehearse(candidate, os.environ['STAGING_PASSWORD'])

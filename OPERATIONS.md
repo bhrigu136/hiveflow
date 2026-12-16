@@ -44,3 +44,9 @@ attempts,completed,login,project,task,assignment,comment,completion,logout
 Run `python scripts/pilot_counts.py PATH_TO_PRIVATE_CSV`. Compare counts with incident records. Investigate every failed journey at low volume. The report cannot authorize expansion.
 
 Stop expansion immediately for suspected exposure, corruption or duplicate writes. Pause for unexpected 5xx above 1% for five minutes under meaningful traffic or sustained p95 above 1 second for core reads or 2 seconds for writes for ten minutes. Follow the incident procedure above. Require seven stable days, verified recovery, passing smoke checks and owner approval before expanding. Restart observation for affected flows after material fixes. Review support, costs, onboarding and incidents on day 30.
+
+## Render dev-1 rehearsal
+
+The staging Blueprint follows dev-1 at render-staging.yaml. Keep its database private and its generated credentials separate. Never attach a production environment group. The web service uses HTTP Basic username stage and a Render-generated STAGING_PASSWORD. Only the two health probes accept anonymous requests. Use synthetic data only. Check workspace usage and the free database expiry before each rehearsal.
+
+The staging start command validates the branch and database target, upgrades the schema and runs an in-process HTTPS test-client journey on an empty database. It creates three synthetic accounts with random discarded passwords and one organization called Stage Rehearsal 6. Later boots verify the same completed task and comment exist exactly once. Preserve this organization. If verification fails, investigate the isolated database before retrying. Never reset a populated database to pass this check. Production continues to use run:app.
