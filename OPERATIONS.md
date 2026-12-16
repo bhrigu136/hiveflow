@@ -27,3 +27,20 @@ For application rollback, pause new jobs and writes, stop incompatible workers a
 ## Capacity rehearsal
 
 Set MIGRATION_TEST_POSTGRES_URL to a disposable PostgreSQL service on 127.0.0.1 only. Run python -m pytest -s tests/capacity.py. The fixture creates and removes a unique schema. It exercises 25 independent sessions for 15 minutes, then 50 for 30 seconds with two seconds of think time. It checks response statuses, final edits, comment totals and notes completion. This in-process Flask test shares a synthetic account and bypasses TLS, provider calls and Render scheduling. Measure cold starts and repeat against isolated hosted staging before using the numbers for capacity planning.
+
+## Staged release and pilot
+
+Keep a private record per build. Pin the full commit, migration revision, previous working build, enabled features, release owner and verified backup identifier. Attach CI, access checks, restore, alert and capacity evidence. Assign an owner and due date to each gap before sign-off.
+
+1. Verify staging has separate credentials, synthetic records, storage and providers. Deploy the pinned build, migrate once and check readiness. Sign in, create a project and task, assign it, comment, complete and sign out. Confirm another organization cannot read the task. Rehearse rollback and redeployment, then verify the same task and comment survived exactly once.
+2. Hold invitations for any failed core flow, missing recovery evidence, untested migration, possible exposure or data loss. Require release-owner approval and participant consent. Monitor the first hour, then review daily.
+3. Record aggregate counts outside Git. Each attempt ends in success after logout or one failure at the first step the participant could not finish. Count retries separately. Ask which step was confusing and summarize themes without names or task content. Use one row per observation period. The example below is synthetic.
+
+```csv
+attempts,completed,login,project,task,assignment,comment,completion,logout
+4,3,0,0,0,1,0,0,0
+```
+
+Run `python scripts/pilot_counts.py PATH_TO_PRIVATE_CSV`. Compare counts with incident records. Investigate every failed journey at low volume. The report cannot authorize expansion.
+
+Stop expansion immediately for suspected exposure, corruption or duplicate writes. Pause for unexpected 5xx above 1% for five minutes under meaningful traffic or sustained p95 above 1 second for core reads or 2 seconds for writes for ten minutes. Follow the incident procedure above. Require seven stable days, verified recovery, passing smoke checks and owner approval before expanding. Restart observation for affected flows after material fixes. Review support, costs, onboarding and incidents on day 30.
