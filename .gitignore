@@ -72,4 +72,7 @@ app/static/uploads/profiles/*
 !app/static/uploads/profiles/.gitkeep
 
 # == Internal docs (kept local, not published) ==
-docs/
+/docs/*
+!/docs/internal/
+/docs/internal/*
+!/docs/internal/REFACTORING_ROADMAP.md

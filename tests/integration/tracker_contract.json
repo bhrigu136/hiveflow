@@ -1,0 +1,438 @@
+{
+  "tracker.active_planner": {
+    "fields": [],
+    "methods": [
+      "GET"
+    ],
+    "path": "/tracker/planner",
+    "responses": [
+      "redirect"
+    ],
+    "templates": []
+  },
+  "tracker.create_plan": {
+    "fields": [
+      "'description'",
+      "'duration'",
+      "'name'",
+      "'start_date'",
+      "'template'"
+    ],
+    "methods": [
+      "GET",
+      "POST"
+    ],
+    "path": "/tracker/create",
+    "responses": [
+      "redirect",
+      "render_template"
+    ],
+    "templates": [
+      "tracker/create_plan.html"
+    ]
+  },
+  "tracker.customize_daily": {
+    "fields": [
+      "'action'",
+      "'key'",
+      "'label'"
+    ],
+    "methods": [
+      "POST"
+    ],
+    "path": "/tracker/<int:plan_id>/daily/fields",
+    "responses": [
+      "redirect"
+    ],
+    "templates": []
+  },
+  "tracker.daily": {
+    "fields": [
+      "'day_number'",
+      "'notes'",
+      "f'cb_{key}'",
+      "f'metric_{key}'"
+    ],
+    "methods": [
+      "GET",
+      "POST"
+    ],
+    "path": "/tracker/<int:plan_id>/daily",
+    "responses": [
+      "redirect",
+      "render_template"
+    ],
+    "templates": [
+      "tracker/daily.html"
+    ]
+  },
+  "tracker.dashboard": {
+    "fields": [],
+    "methods": [
+      "GET"
+    ],
+    "path": "/tracker/<int:plan_id>/",
+    "responses": [
+      "render_template"
+    ],
+    "templates": [
+      "tracker/dashboard.html"
+    ]
+  },
+  "tracker.delete_interview": {
+    "fields": [],
+    "methods": [
+      "POST"
+    ],
+    "path": "/tracker/<int:plan_id>/interviews/<int:int_id>/delete",
+    "responses": [
+      "abort",
+      "redirect"
+    ],
+    "templates": []
+  },
+  "tracker.delete_job": {
+    "fields": [],
+    "methods": [
+      "POST"
+    ],
+    "path": "/tracker/<int:plan_id>/jobs/<int:job_id>/delete",
+    "responses": [
+      "abort",
+      "redirect"
+    ],
+    "templates": []
+  },
+  "tracker.delete_plan": {
+    "fields": [],
+    "methods": [
+      "POST"
+    ],
+    "path": "/tracker/<int:plan_id>/delete",
+    "responses": [
+      "redirect"
+    ],
+    "templates": []
+  },
+  "tracker.edit_job": {
+    "fields": [
+      "'company'",
+      "'interview_date'",
+      "'notes'",
+      "'platform'",
+      "'result'",
+      "'role'",
+      "'salary'",
+      "'status'"
+    ],
+    "methods": [
+      "POST"
+    ],
+    "path": "/tracker/<int:plan_id>/jobs/<int:job_id>/edit",
+    "responses": [
+      "abort",
+      "redirect"
+    ],
+    "templates": []
+  },
+  "tracker.edit_plan": {
+    "fields": [
+      "'description'",
+      "'duration'",
+      "'name'",
+      "'start_date'"
+    ],
+    "methods": [
+      "POST"
+    ],
+    "path": "/tracker/<int:plan_id>/edit",
+    "responses": [
+      "redirect"
+    ],
+    "templates": []
+  },
+  "tracker.goals": {
+    "fields": [
+      "'action'",
+      "'name'",
+      "'primary'",
+      "name"
+    ],
+    "methods": [
+      "GET",
+      "POST"
+    ],
+    "path": "/tracker/<int:plan_id>/goals",
+    "responses": [
+      "redirect",
+      "render_template"
+    ],
+    "templates": [
+      "tracker/goals.html"
+    ]
+  },
+  "tracker.interviews": {
+    "fields": [
+      "'company'",
+      "'date'",
+      "'followup'",
+      "'questions'",
+      "'rating'",
+      "'result'",
+      "'round_name'",
+      "'weak_areas'"
+    ],
+    "methods": [
+      "GET",
+      "POST"
+    ],
+    "path": "/tracker/<int:plan_id>/interviews",
+    "responses": [
+      "redirect",
+      "render_template"
+    ],
+    "templates": [
+      "tracker/interviews.html"
+    ]
+  },
+  "tracker.jobs": {
+    "fields": [
+      "'company'",
+      "'date'",
+      "'interview_date'",
+      "'notes'",
+      "'platform'",
+      "'result'",
+      "'role'",
+      "'salary'",
+      "'status'"
+    ],
+    "methods": [
+      "GET",
+      "POST"
+    ],
+    "path": "/tracker/<int:plan_id>/jobs",
+    "responses": [
+      "redirect",
+      "render_template"
+    ],
+    "templates": [
+      "tracker/jobs.html"
+    ]
+  },
+  "tracker.planner": {
+    "fields": [
+      "'date'"
+    ],
+    "methods": [
+      "GET"
+    ],
+    "path": "/tracker/<int:plan_id>/planner",
+    "responses": [
+      "render_template"
+    ],
+    "templates": [
+      "tracker/planner.html"
+    ]
+  },
+  "tracker.planner_add_task": {
+    "fields": [
+      "'add_next'",
+      "'category'",
+      "'date'",
+      "'duration'",
+      "'link'",
+      "'other_category'",
+      "'question_target'",
+      "'remarks'",
+      "'start_time'",
+      "'task_type'",
+      "'test_name'",
+      "'test_type'",
+      "'title'",
+      "'topic'",
+      "'zen_alpha_test_id'"
+    ],
+    "methods": [
+      "POST"
+    ],
+    "path": "/tracker/<int:plan_id>/planner/task/add",
+    "responses": [
+      "jsonify",
+      "redirect"
+    ],
+    "templates": []
+  },
+  "tracker.planner_ai_tutor": {
+    "fields": [],
+    "methods": [
+      "POST"
+    ],
+    "path": "/tracker/<int:plan_id>/planner/ai-tutor",
+    "responses": [
+      "jsonify"
+    ],
+    "templates": []
+  },
+  "tracker.planner_copy_yesterday": {
+    "fields": [
+      "'date'"
+    ],
+    "methods": [
+      "POST"
+    ],
+    "path": "/tracker/<int:plan_id>/planner/copy-yesterday",
+    "responses": [
+      "redirect"
+    ],
+    "templates": []
+  },
+  "tracker.planner_delete_task": {
+    "fields": [
+      "'date'",
+      "'task_id'"
+    ],
+    "methods": [
+      "POST"
+    ],
+    "path": "/tracker/<int:plan_id>/planner/task/delete",
+    "responses": [
+      "jsonify",
+      "redirect"
+    ],
+    "templates": []
+  },
+  "tracker.planner_save_reflection": {
+    "fields": [
+      "'date'",
+      "'difficult'",
+      "'improve'",
+      "'learned'"
+    ],
+    "methods": [
+      "POST"
+    ],
+    "path": "/tracker/<int:plan_id>/planner/reflection",
+    "responses": [
+      "jsonify",
+      "redirect"
+    ],
+    "templates": []
+  },
+  "tracker.planner_set_target": {
+    "fields": [
+      "'date'",
+      "'exam_date'",
+      "'exam_name'"
+    ],
+    "methods": [
+      "POST"
+    ],
+    "path": "/tracker/<int:plan_id>/planner/set-target",
+    "responses": [
+      "redirect"
+    ],
+    "templates": []
+  },
+  "tracker.planner_toggle_task": {
+    "fields": [
+      "'date'",
+      "'is_habit'",
+      "'task_id'"
+    ],
+    "methods": [
+      "POST"
+    ],
+    "path": "/tracker/<int:plan_id>/planner/task/toggle",
+    "responses": [
+      "jsonify"
+    ],
+    "templates": []
+  },
+  "tracker.plans_list": {
+    "fields": [],
+    "methods": [
+      "GET"
+    ],
+    "path": "/tracker/",
+    "responses": [
+      "render_template"
+    ],
+    "templates": [
+      "tracker/plans_list.html"
+    ]
+  },
+  "tracker.skills": {
+    "fields": [
+      "f'skill_{sr.id}'"
+    ],
+    "methods": [
+      "GET",
+      "POST"
+    ],
+    "path": "/tracker/<int:plan_id>/skills",
+    "responses": [
+      "redirect",
+      "render_template"
+    ],
+    "templates": [
+      "tracker/skills.html"
+    ]
+  },
+  "tracker.toggle_daily": {
+    "fields": [
+      "'field'"
+    ],
+    "methods": [
+      "POST"
+    ],
+    "path": "/tracker/<int:plan_id>/daily/<int:day_number>/toggle",
+    "responses": [
+      "jsonify"
+    ],
+    "templates": []
+  },
+  "tracker.topics": {
+    "fields": [
+      "'action'",
+      "'entry_id'",
+      "'notes'",
+      "'solved'",
+      "'target'",
+      "'topic'"
+    ],
+    "methods": [
+      "GET",
+      "POST"
+    ],
+    "path": "/tracker/<int:plan_id>/topics/<category>",
+    "responses": [
+      "abort",
+      "redirect",
+      "render_template"
+    ],
+    "templates": [
+      "tracker/topics.html"
+    ]
+  },
+  "tracker.weekly": {
+    "fields": [
+      "'action'",
+      "'index'",
+      "'topics'",
+      "'weeks'"
+    ],
+    "methods": [
+      "GET",
+      "POST"
+    ],
+    "path": "/tracker/<int:plan_id>/weekly",
+    "responses": [
+      "redirect",
+      "render_template"
+    ],
+    "templates": [
+      "tracker/weekly.html"
+    ]
+  }
+}

@@ -43,6 +43,13 @@ def test_migrated_document_search_and_history(migration_app):
         assert result.status_code == 200
         assert result.get_json()["ok"]
 
+    assert writer.get("/docs").status_code == 200
+    assert writer.get("/orgs/alpha/docs").status_code == 200
+    path = f"/orgs/alpha/docs/{ids[0]}"
+    assert b"<strong>runners</strong>" in writer.get(path).data
+    assert b"The **runners** finished." in writer.get(path + "/edit").data
+    assert writer.get(f"/orgs/alpha/docs/{ids[1]}").status_code == 404
+
     # Singular matches plural through PostgreSQL stemming. SQLite uses a substring.
     term = "runner" if postgres else "runners"
     url = f"/orgs/alpha/docs/search?q={term}"

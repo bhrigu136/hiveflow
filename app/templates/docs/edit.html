@@ -1,0 +1,41 @@
+{% extends "base.html" %}
+{% block extra_head %}{{ super() }}<link rel="stylesheet" href="{{ url_for('static', filename='css/docs.css') }}">{% endblock %}
+{% block title %}Edit {{ doc.title }} · HiveFlow{% endblock %}
+{% block content %}
+<form id="editor" class="docs-edit-wrap" action="{{ url_for('docs.autosave', doc_id=doc.id) }}" method="post">
+  <div class="docs-edit-head">
+    <a class="docs-back" href="{{ url_for('docs.view', slug=org.slug, doc_id=doc.id) }}">View page</a>
+    <button class="docs-btn docs-btn-primary">Save changes</button>
+    <span role="status" id="save-status"></span>
+  </div>
+  <input class="docs-title-input" aria-label="Title" name="title" maxlength="255" value="{{ doc.title }}" required>
+  <label for="markdown">Markdown</label>
+  <textarea id="markdown" class="ui-input" style="width:100%;min-height:55vh" name="content">{{ doc.content or '' }}</textarea>
+</form>
+<script>
+const editor = document.getElementById('editor');
+let updated = {{ (doc.updated_at.isoformat() if doc.updated_at else '')|tojson }};
+editor.addEventListener('submit', async event => {
+  event.preventDefault();
+  const status = document.getElementById('save-status');
+  const button = editor.querySelector('button');
+  button.disabled = true;
+  status.textContent = 'Saving…';
+  try {
+    const result = await fetch(editor.action, {
+      method: 'POST',
+      headers: {'Content-Type':'application/json', 'X-CSRFToken': {{ csrf_token()|tojson }}},
+      body: JSON.stringify({...Object.fromEntries(new FormData(editor)), base_updated_at: updated})
+    });
+    const data = await result.json();
+    if (!result.ok || !data.ok) throw Error();
+    updated = data.updated_at;
+    status.textContent = data.conflict ? 'Saved over another edit. Check the page with your team.' : 'Saved';
+  } catch {
+    status.textContent = 'Save failed. Keep this tab open and retry.';
+  } finally {
+    button.disabled = false;
+  }
+});
+</script>
+{% endblock %}

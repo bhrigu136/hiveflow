@@ -136,7 +136,7 @@ def view(slug, doc_id):
     doc = _get_doc_or_404(org, doc_id)
     return render_template('docs/index.html', org=org,
                            nodes_by_parent=_build_tree(org.id),
-                           doc=doc, ancestors=_ancestors(doc))
+                           doc=doc, ancestors=_ancestors(doc), rendered=render_markdown(doc.content or ''))
 
 
 @docs_bp.route('/orgs/<slug>/docs/<int:doc_id>/edit')

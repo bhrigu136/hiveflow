@@ -1,14 +1,16 @@
 # HiveFlow 🐝
 
-A task app I started for myself, then kept adding to until it could handle teams too.
+HiveFlow helps teams assign work, discuss it and track completion. [Open the demo](https://hiveflow-nadp.onrender.com) or [run a local copy](#setting-up-locally). The demo can take time to wake up after an idle period.
 
-🔗 **Live demo:** [hiveflow-nadp.onrender.com](https://hiveflow-nadp.onrender.com)
+## Finish your first team task
 
-It started simple. I just wanted a clean place to write down what I had to do that day, set a deadline, and have it show up in my Google Calendar so I'd actually remember. Over time it grew. Friends said it'd be useful for group projects, so I added organizations, Kanban boards, comments, and notifications. Then meetings, a team wiki, file attachments, and AI-generated meeting notes. You can still use it as a private to-do list and ignore everything else, or invite people in and run a project with them.
+1. Open **Teams**, create an organization and share its invite code privately with a teammate. Have them join before assigning work.
+2. Create a project from the organization dashboard and open its board.
+3. Add a task with a short title, choose your teammate as assignee and save. Check that their name appears on the pending card.
+4. Have the assignee open the project, add a comment and use **Start working**, then **Mark completed**.
+5. Confirm the card appears in **Completed** with the comment intact.
 
-> **Heads up:** the demo runs on Render's free tier, so the first request after a quiet period takes about 30 seconds while the server wakes up. After that it's quick.
-
----
+For a pilot, record how many people start and finish this journey, elapsed time and the first step where anyone needs help. Ask participants which step was unclear. Use synthetic content and keep identifying information out of the report. The [release roadmap](docs/internal/REFACTORING_ROADMAP.md) lists the remaining rollout checks.
 
 ## What's in it
 
@@ -92,7 +94,7 @@ No frontend framework and no build step. I wanted to keep the page weight low an
 ## How the files are laid out
 
 ```
-Flask-ToDo_App/
+hiveflow/
 ├── app/
 │   ├── __init__.py             # App factory. Config, extensions, hooks, blueprints.
 │   ├── extensions.py           # SQLAlchemy, LoginManager, CSRF, Migrate, Limiter, Pusher.
@@ -119,7 +121,7 @@ Flask-ToDo_App/
 │   │   ├── calendar.py         # Calendar view, booking, cancel.
 │   │   ├── meeting_intel.py    # Transcripts, summarization, action items.
 │   │   ├── docs.py             # Team wiki: tree, editor, revisions, search.
-│   │   └── tracker.py          # Growth plans.
+│   │   └── tracker.py          # Registers handlers from routes/growth/ on one blueprint.
 │   ├── services/analytics.py   # Cached analytics aggregates.
 │   ├── summarizer/             # Pluggable meeting summarization.
 │   │   ├── base.py             # Abstract engine interface.
@@ -144,7 +146,7 @@ Flask-ToDo_App/
 │       ├── js/meeting_intel.js # Web Speech capture during meetings.
 │       └── uploads/profiles/   # Local avatar fallback when Supabase is unset.
 ├── migrations/                 # Alembic migration files.
-├── docs/                       # Internal notes and engineering docs (gitignored).
+├── docs/                       # Published roadmap. Private reviews remain ignored.
 ├── Procfile                    # Example Gunicorn launch command.
 ├── requirements.txt            # Pinned dependencies.
 ├── .env.example                # Template for your env file.
@@ -160,41 +162,38 @@ Flask-ToDo_App/
 ### 1. Clone
 
 ```bash
-git clone <your-repo-url>
-cd Flask-ToDo_App
+git clone https://github.com/bhrigu136/hiveflow.git
+cd hiveflow
 ```
 
-### 2. Make a virtual environment
+### 2. Create a virtual environment
+
+Windows PowerShell with Python 3.13
+
+```powershell
+py -3.13 -m venv .venv
+.\.venv\Scripts\Activate.ps1
+```
+
+Linux or macOS
 
 ```bash
-python -m venv venv
-
-# Windows
-venv\Scripts\activate
-
-# macOS / Linux
-source venv/bin/activate
+python3 -m venv .venv
+source .venv/bin/activate
 ```
 
-### 3. Install everything
+### 3. Install dependencies
 
 ```bash
-pip install -r requirements.txt
+python -m pip install -r requirements.txt
+python -m pip check
 ```
 
-### 4. Set up `.env`
+### 4. Configure local development
 
-```bash
-cp .env.example .env
-```
+Create an untracked `.env` in the checkout root. Set `FLASK_ENV=development` and set `SECRET_KEY` to a fresh random value generated with `python -c "import secrets; print(secrets.token_hex(32))"`. Leave `DATABASE_URL` unset for a new local SQLite database. Check for inherited environment variables before running migrations.
 
-At minimum you need:
-
-```
-SECRET_KEY=any-long-random-string
-```
-
-Everything else is optional — the app degrades gracefully without it. No Pusher means discussions fall back to polling. No Supabase means profile pictures save locally. No Brevo means verification codes get flashed on screen instead of emailed, which is fine for local development.
+When email delivery is unavailable, development mode shows a registration verification link. Password recovery requires configured email delivery. Keep development mode on your own machine.
 
 ### 5. Create the database
 
@@ -216,7 +215,7 @@ python run.py
 
 Open `http://127.0.0.1:5000`.
 
-By default this creates `todo.db` in the Flask instance directory. Set `FLASK_ENV=development` in your `.env` if you want auto-reload — it defaults to production so a missing variable can never accidentally enable the debugger.
+The migration creates `instance/todo.db` when using the default local SQLite configuration.
 
 ---
 
@@ -225,7 +224,7 @@ By default this creates `todo.db` in the Flask instance directory. Set `FLASK_EN
 The live demo runs at [hiveflow-nadp.onrender.com](https://hiveflow-nadp.onrender.com). For your own copy:
 
 1. Spin up a PostgreSQL database on your platform.
-2. Copy every variable from your `.env` into the platform's environment settings, and add `DATABASE_URL` pointing at that Postgres.
+2. Set only the [production allowlist](ARCHITECTURE.md#production-configuration) for enabled features. Keep test database URLs, development flags and local secrets out of Render.
 3. Set `FLASK_ENV=production`. Configure Brevo for password recovery. Reset codes are never displayed in the browser.
 4. Run the [database upgrade](DATABASE.md) for a new database. Keep staging credentials and storage separate.
 5. Build with `pip install -r requirements.txt` and start with `gunicorn run:app` from the repository root. See [release operations](OPERATIONS.md).
@@ -264,7 +263,7 @@ Render requires PostgreSQL. Local development can use SQLite.
 
 | Variable | What it does |
 |---|---|
-| `BREVO_API_KEY` | Brevo API key. Free tier is 300 emails/day. Without it, codes are flashed on screen |
+| `BREVO_API_KEY` | Brevo API key for verification and recovery messages |
 | `MAIL_SENDER` | Your verified sender address |
 
 > **Note:** older log messages in the code mention `MAIL_USERNAME` and `MAIL_PASSWORD`. Those are stale — the app does not read them. Use the two variables above.
@@ -340,23 +339,15 @@ See [security and release checks](SECURITY.md) for operational limits and tests.
 
 ## Project documentation
 
-Deeper engineering documentation lives in `docs/internal/` (gitignored — local only):
-
-| Document | What's in it |
-|---|---|
-| `REPOSITORY_ANALYSIS.md` | Complete factual map of the codebase |
-| `ENGINEERING_AUDIT.md` | 77 findings with severity, effort, and risk |
-| `REFACTORING_ROADMAP.md` | Prioritized plan across ten phases |
-
-> **TODO:** Decide whether these should be published with the repository or stay internal.
-
----
+- [Architecture, service requirements and costs](ARCHITECTURE.md)
+- [Database setup and legacy recovery](DATABASE.md)
+- [Deployment, monitoring and rollback](OPERATIONS.md)
+- [Security and privacy limits](SECURITY.md)
+- [Production readiness roadmap](docs/internal/REFACTORING_ROADMAP.md)
 
 ## Contributing
 
-> **TODO:** Write `CONTRIBUTING.md`. It should cover branch naming, commit conventions, and the local setup path.
-
----
+Start from `dev-1`, keep each feature change focused and run `python -m pip install -r requirements-dev.txt`, `ruff check app tests scripts gunicorn.conf.py` and `python -m pytest -q`. Use disposable databases only. CI runs Chromium and PostgreSQL checks. Promote the tested commit to `main` only after both required jobs pass. See [operations](OPERATIONS.md) for launch checks.
 
 ## License
 

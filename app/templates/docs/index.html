@@ -1,0 +1,40 @@
+{% extends "base.html" %}
+{% block extra_head %}{{ super() }}<link rel="stylesheet" href="{{ url_for('static', filename='css/docs.css') }}">{% endblock %}
+{% block title %}{{ org.name }} docs · HiveFlow{% endblock %}
+{% block content %}
+{% macro tree(parent) %}
+<ul class="docs-tree-list">
+  {% for node in nodes_by_parent.get(parent, []) %}
+  <li><a class="docs-tree-link{% if doc and node.id == doc.id %} active{% endif %}"
+         href="{{ url_for('docs.view', slug=org.slug, doc_id=node.id) }}"><span>{{ node.title }}</span></a>
+      {% if node.id in nodes_by_parent %}{{ tree(node.id) }}{% endif %}</li>
+  {% endfor %}
+</ul>
+{% endmacro %}
+<div class="docs-layout">
+  <aside class="docs-tree">
+    <a class="docs-back" href="{{ url_for('docs.hub') }}">All workspaces</a>
+    <h2>{{ org.name }}</h2>
+    <form method="post" action="{{ url_for('docs.create', slug=org.slug) }}">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+      <button class="docs-new-btn">New page</button>
+      {% if doc %}<button class="docs-btn" name="parent_id" value="{{ doc.id }}">New subpage</button>{% endif %}
+    </form>
+    <nav aria-label="Pages">{{ tree(none) }}</nav>
+  </aside>
+  <section class="docs-main">
+    {% if doc %}
+    <div class="docs-toolbar">
+      <nav class="docs-breadcrumb">
+        {% for item in ancestors %}<a href="{{ url_for('docs.view', slug=org.slug, doc_id=item.id) }}">{{ item.title }}</a> / {% endfor %}
+      </nav>
+      <a class="docs-btn docs-btn-primary" href="{{ url_for('docs.edit', slug=org.slug, doc_id=doc.id) }}">Edit page</a>
+    </div>
+    <h1 class="docs-title">{{ doc.title }}</h1>
+    <article class="docs-body">{{ rendered|safe }}</article>
+    {% else %}
+    <h1>Workspace pages</h1><p>Select a page or create one to start writing.</p>
+    {% endif %}
+  </section>
+</div>
+{% endblock %}

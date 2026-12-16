@@ -1,0 +1,15 @@
+{% extends "base.html" %}
+{% block extra_head %}{{ super() }}<link rel="stylesheet" href="{{ url_for('static', filename='css/docs.css') }}">{% endblock %}
+{% block title %}Team docs · HiveFlow{% endblock %}
+{% block content %}
+<h1>Team docs</h1>
+<div class="docs-hub-grid">
+  {% for org in orgs %}
+  <a class="docs-hub-card" href="{{ url_for('docs.index', slug=org.slug) }}">
+    <h3>{{ org.name }}</h3><p>{{ counts[org.id] }} {{ 'page' if counts[org.id] == 1 else 'pages' }}</p>
+  </a>
+  {% else %}
+  <p><a href="{{ url_for('orgs.list_orgs') }}">Create or join an organization</a> to share documents.</p>
+  {% endfor %}
+</div>
+{% endblock %}
