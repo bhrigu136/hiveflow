@@ -5,7 +5,8 @@ import secrets
 from app.output_safety import csv_text
 from flask import Blueprint, render_template, request, redirect, url_for, flash, Response, g
 from flask_login import login_required, current_user
-from app.models import Organization, OrgMember, Task
+from sqlalchemy.orm import joinedload
+from app.models import Organization, OrgMember, Project, Task, User
 from app.extensions import db, limiter
 from app.utils import create_notification
 from app.services.analytics import org_analytics, member_task_breakdown
@@ -138,9 +139,16 @@ def dashboard(slug):
         flash('You do not have permission to view this organization.', 'danger')
         return redirect(url_for('orgs.list_orgs'))
 
-    members = OrgMember.query.filter_by(org_id=org.id).all()
-
-    return render_template('orgs/dashboard.html', org=org, membership=membership, members=members)
+    members = (OrgMember.query.filter_by(org_id=org.id)
+               .options(joinedload(OrgMember.user).load_only(
+                   User.id, User.username, User.name, User.profile_picture)).all())
+    projects = (db.session.query(
+        Project, db.func.count(Task.id),
+        db.func.count(Task.id).filter(Task.status == "Completed"),
+    ).outerjoin(Task, Task.project_id == Project.id)
+        .filter(Project.org_id == org.id).group_by(Project.id).order_by(Project.id).all())
+    return render_template("orgs/dashboard.html", org=org, membership=membership,
+                           members=members, projects=projects)
 
 @orgs_bp.route('/<slug>/analytics')
 @login_required

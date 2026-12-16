@@ -43,9 +43,12 @@
         </div>
     </div>
 
-    <details class="kb-comments">
-        <summary><i data-lucide="message-square"></i> Comments ({{ comments[task.id]|length }})</summary>
+    <details class="kb-comments" id="thread-{{ task.id }}"{% if expanded == task.id %} open{% endif %}>
+        <summary><i data-lucide="message-square"></i> Comments ({{ comment_counts[task.id] }})</summary>
         <div class="kb-comments-body">
+            {% if comment_counts[task.id] > 1 and expanded != task.id %}
+            <a href="{{ url_for('projects.dashboard', project_id=project.id, thread=task.id, _anchor='thread-' ~ task.id) }}">Show all {{ comment_counts[task.id] }} comments</a>
+            {% endif %}
             {% for comment in comments[task.id] %}
             <div class="kb-comment">
                 <div class="kb-comment-head">

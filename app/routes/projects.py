@@ -4,7 +4,7 @@ from app.output_safety import csv_text
 from flask import Blueprint, render_template, request, redirect, url_for, flash, Response, g
 from flask_login import login_required, current_user
 from sqlalchemy.orm import joinedload
-from app.models import OrgMember, Project, Task, TaskComment
+from app.models import OrgMember, Project, Task, TaskComment, User
 from app.extensions import db
 from app.utils import create_notification
 from app.services.analytics import project_analytics, member_task_breakdown
@@ -82,10 +82,25 @@ def dashboard(project_id):
     # Get tasks for this project
     tasks = Task.query.options(joinedload(Task.assignee)).filter_by(project_id=project.id).all()
     comments = {task.id: [] for task in tasks}
-    for comment in (TaskComment.query.join(Task).filter(Task.project_id == project.id)
-                    .options(joinedload(TaskComment.creator)).order_by(TaskComment.id)):
-        if comment.task_id in comments:
-            comments[comment.task_id].append(comment)
+    # Fetch one preview per collapsed card. Scope expanded threads to this board.
+    expanded = request.args.get("thread", type=int)
+    counts = {task.id: 0 for task in tasks}
+    latest = []
+    for task_id, count, last_id in (db.session.query(
+            TaskComment.task_id, db.func.count(TaskComment.id), db.func.max(TaskComment.id))
+            .join(Task).filter(Task.project_id == project.id).group_by(TaskComment.task_id)):
+        if task_id in comments:
+            counts[task_id] = count
+            latest.append(last_id)
+    if latest:
+        selection = TaskComment.id.in_(latest)
+        if expanded in comments:
+            selection = db.or_(selection, TaskComment.task_id == expanded)
+        for comment in (TaskComment.query.join(Task).filter(Task.project_id == project.id, selection)
+                        .options(joinedload(TaskComment.creator).load_only(User.name, User.username))
+                        .order_by(TaskComment.id)):
+            if comment.task_id in comments:
+                comments[comment.task_id].append(comment)
 
     # Separate tasks by status for a Kanban view
     pending_tasks = [t for t in tasks if t.status == 'Pending']
@@ -103,6 +118,7 @@ def dashboard(project_id):
                            project=project,
                            org=org,
                            pending_tasks=pending_tasks, comments=comments,
+                           comment_counts=counts, expanded=expanded,
                            working_tasks=working_tasks,
                            completed_tasks=completed_tasks,
                            org_members=org_members,

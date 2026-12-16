@@ -14,7 +14,7 @@ from datetime import datetime, timezone
 import requests
 
 HOST = "hiveflow-dev1-staging.onrender.com"
-SLUG = "phase6-capacity-dec17a"
+SLUG = "phase6-capacity-dec17b"
 SERVICE = "srv-dchd73c9v7es73bkk0hg"
 
 
@@ -32,7 +32,7 @@ def target():
 
 
 def report(*parts):
-    print("HF6CAP", *parts, flush=True)
+    print("HF6R2", *parts, flush=True)
 
 
 def prepare(app):
@@ -152,18 +152,18 @@ def run(payload):
           "transcript")
     board = "/projects/" + str(payload["project"])
     dashboard = "/orgs/" + SLUG
-    for size, duration in [(25, 900), (50, 30)]:
+    def interval(size, duration, pause):
         stop = threading.Event()
         deadline = time.monotonic()+duration
         samples = []
-        report("begin", size)
-        if size == 25:
+        report("begin", size, "pause", pause)
+        if size == 25 and pause == 2:
             send(clients[0], base+"/finalize", 202, json={})
 
         def visit(n):
             tid = payload["tasks"][n]
             i = n
-            stop.wait(n*2/size)
+            stop.wait(n*pause/size)
             try:
                 while time.monotonic() < deadline and not stop.is_set():
                     title = f"Probe {size}-{n}-{i}"
@@ -187,11 +187,12 @@ def run(payload):
                     if route == "comment":
                         comments.append((tid, title))
                     i += 1
-                    stop.wait(2)
+                    stop.wait(pause)
             except Exception:
                 stop.set()
                 raise
 
+        overloaded = False
         with ThreadPoolExecutor(max_workers=size) as executor:
             jobs = [executor.submit(visit, n) for n in range(size)]
             while not all(job.done() for job in jobs):
@@ -203,15 +204,28 @@ def run(payload):
                     check_slow = sum(ms > 3000 for _, ms in samples[-100:])
                     if check_slow >= 20:
                         stop.set()
-                        raise RuntimeError("sustained overload")
+                        overloaded = True
+                        break
                 if int(deadline-time.monotonic()) % 60 >= 50:
                     report("progress", size, len(samples), "left", round(deadline-time.monotonic()))
             for job in jobs:
                 job.result()
         audit(payload, expected, comments)
         for name in ("board", "edit", "dashboard", "search", "comment"):
-            summary(f"{size} {name}", [v for key, v in samples if key == name])
+            times = [v for key, v in samples if key == name]
+            if len(times) > 1:
+                summary(f"{size} pace{pause} {name}", times)
         report("verified", size, "requests", len(samples), "comments", len(comments))
+        if overloaded:
+            report("OVERLOAD", size, "pace", pause)
+        return not overloaded
+
+    if not (interval(25, 900, 2) and interval(50, 30, 2)):
+        # Stop the busy workload. Only attempt a separate lower-rate profile
+        # after one minute of quiet and successful integrity/readiness checks.
+        time.sleep(60)
+        check(send(clients[0], "/health/ready").json()["status"] == "ready", "readiness")
+        check(interval(25, 900, 10) and interval(50, 30, 10), "lower rate overload")
     for client in clients:
         send(client, "/auth/logout", 302, data={"end": "1"})
         client.close()

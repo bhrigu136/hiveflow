@@ -39,9 +39,7 @@
             {{ button('New project', variant='secondary', size='sm', icon='plus', href=url_for('projects.create_project', org_slug=org.slug)) }}
         </div>
         <div class="org-projects">
-            {% for project in org.projects %}
-            {% set total_tasks = project.tasks.count() %}
-            {% set done_tasks = project.tasks.filter_by(status='Completed').count() %}
+            {% for project, total_tasks, done_tasks in projects %}
             {% set pct = ((done_tasks / total_tasks * 100) | round | int) if total_tasks else 0 %}
             <a href="{{ url_for('projects.dashboard', project_id=project.id) }}" class="ui-card ui-card--link ui-card--sm op">
                 <div class="op-head">
