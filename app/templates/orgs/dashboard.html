@@ -62,16 +62,23 @@
     <section>
         <div class="org-section-head">
             <h2><i data-lucide="users"></i> Members</h2>
-            <span class="ui-badge">{{ members|length }}</span>
+            <span class="ui-badge">{{ member_count }}</span>
         </div>
-        <div class="org-members">
+        <div class="org-members" id="members">
+            {% if last_page > 1 %}
+            <nav aria-label="Member pages" style="display:flex;gap:1rem;justify-content:center">
+                {% if page > 1 %}<a href="{{ url_for('orgs.dashboard', slug=org.slug, members=page-1, _anchor='members') }}">Previous</a>{% endif %}
+                <span>{{ page }} / {{ last_page }}</span>
+                {% if page < last_page %}<a href="{{ url_for('orgs.dashboard', slug=org.slug, members=page+1, _anchor='members') }}">Next</a>{% endif %}
+            </nav>
+            {% endif %}
             {% for member in members %}
             <div class="om-row">
                 <div class="om-left">
-                    {{ avatar(member.user, size='md') }}
+                    {{ avatar(member, size='md') }}
                     <div>
-                        <div class="om-name">{{ member.user.name if member.user.name else member.user.username }}{% if member.user.id == current_user.id %} {{ badge('You', 'accent') }}{% endif %}</div>
-                        <div class="om-handle">@{{ member.user.username }}</div>
+                        <div class="om-name">{{ member.name if member.name else member.username }}{% if member.id == current_user.id %} {{ badge('You', 'accent') }}{% endif %}</div>
+                        <div class="om-handle">@{{ member.username }}</div>
                     </div>
                 </div>
                 {{ badge(member.role, 'accent' if member.role == 'Admin' else '') }}

@@ -5,7 +5,6 @@ import secrets
 from app.output_safety import csv_text
 from flask import Blueprint, render_template, request, redirect, url_for, flash, Response, g
 from flask_login import login_required, current_user
-from sqlalchemy.orm import joinedload
 from app.models import Organization, OrgMember, Project, Task, User
 from app.extensions import db, limiter
 from app.utils import create_notification
@@ -139,16 +138,20 @@ def dashboard(slug):
         flash('You do not have permission to view this organization.', 'danger')
         return redirect(url_for('orgs.list_orgs'))
 
-    members = (OrgMember.query.filter_by(org_id=org.id)
-               .options(joinedload(OrgMember.user).load_only(
-                   User.id, User.username, User.name, User.profile_picture)).all())
+    roster = (db.session.query(OrgMember.role, User.id, User.username, User.name, User.profile_picture)
+              .join(User, User.id == OrgMember.user_id).filter(OrgMember.org_id == org.id))
+    member_count = roster.count()
+    last_page = max(1, (member_count + 11) // 12)
+    page = max(1, min(last_page, request.args.get("members", 1, type=int)))
+    members = roster.order_by(OrgMember.id).offset((page - 1) * 12).limit(12).all()
     projects = (db.session.query(
         Project, db.func.count(Task.id),
         db.func.count(Task.id).filter(Task.status == "Completed"),
     ).outerjoin(Task, Task.project_id == Project.id)
         .filter(Project.org_id == org.id).group_by(Project.id).order_by(Project.id).all())
     return render_template("orgs/dashboard.html", org=org, membership=membership,
-                           members=members, projects=projects)
+                           members=members, projects=projects, member_count=member_count,
+                           page=page, last_page=last_page)
 
 @orgs_bp.route('/<slug>/analytics')
 @login_required

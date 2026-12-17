@@ -70,7 +70,8 @@ def create_project(org_slug):
 @projects_bp.route('/<int:project_id>')
 @login_required
 def dashboard(project_id):
-    project = Project.query.get_or_404(project_id)
+    project = (Project.query.options(joinedload(Project.organization))
+               .filter_by(id=project_id).first_or_404())
     org = project.organization
 
     # Verify membership
@@ -79,16 +80,45 @@ def dashboard(project_id):
         flash('You do not have permission to view this project.', 'danger')
         return redirect(url_for('orgs.list_orgs'))
 
-    # Get tasks for this project
-    tasks = Task.query.options(joinedload(Task.assignee)).filter_by(project_id=project.id).all()
+    # Limit each lane independently, so a backlog cannot hide work in progress.
+    size = 8
+    totals = dict(db.session.query(Task.status, db.func.count(Task.id))
+                  .filter(Task.project_id == project.id).group_by(Task.status).all())
+    pages = {}
+    limits = {}
+    for status, key in (("Pending", "pending"), ("Working", "working"), ("Completed", "done")):
+        limits[key] = max(1, (totals.get(status, 0) + size - 1) // size)
+        pages[key] = max(1, min(limits[key], request.args.get(key, 1, type=int)))
+    ranked = db.session.query(
+        Task.id, Task.status, db.func.row_number().over(
+            partition_by=Task.status, order_by=Task.id.desc()).label("pos"),
+    ).filter(Task.project_id == project.id).subquery()
+
+    expanded = request.args.get("thread", type=int)
+    if expanded is not None and 0 < expanded < 2**31:
+        # Keep old comment links usable when newer tasks push a thread down.
+        target = db.session.query(ranked.c.status, ranked.c.pos).filter(ranked.c.id == expanded).first()
+        if target:
+            key = {"Pending": "pending", "Working": "working", "Completed": "done"}.get(target.status)
+            if key:
+                pages[key] = (target.pos - 1) // size + 1
+
+    def lane(status, key):
+        end = pages[key] * size
+        return db.and_(ranked.c.status == status, ranked.c.pos.between(end - size + 1, end))
+
+    tasks = (Task.query.join(ranked, ranked.c.id == Task.id)
+             .filter(db.or_(lane("Pending", "pending"), lane("Working", "working"),
+                            lane("Completed", "done")))
+             .options(joinedload(Task.assignee).load_only(User.name, User.username, User.profile_picture))
+             .order_by(Task.id.desc()).all())
     comments = {task.id: [] for task in tasks}
     # Fetch one preview per collapsed card. Scope expanded threads to this board.
-    expanded = request.args.get("thread", type=int)
     counts = {task.id: 0 for task in tasks}
     latest = []
     for task_id, count, last_id in (db.session.query(
             TaskComment.task_id, db.func.count(TaskComment.id), db.func.max(TaskComment.id))
-            .join(Task).filter(Task.project_id == project.id).group_by(TaskComment.task_id)):
+            .filter(TaskComment.task_id.in_(comments)).group_by(TaskComment.task_id)):
         if task_id in comments:
             counts[task_id] = count
             latest.append(last_id)
@@ -108,7 +138,13 @@ def dashboard(project_id):
     completed_tasks = [t for t in tasks if t.status == 'Completed']
 
     # Get organization members for task assignment
-    org_members = OrgMember.query.options(joinedload(OrgMember.user)).filter_by(org_id=org.id).all()
+    org_members = (db.session.query(User.id, User.username, User.name, User.profile_picture)
+                   .join(OrgMember, OrgMember.user_id == User.id)
+                   .filter(OrgMember.org_id == org.id).order_by(OrgMember.id).all())
+
+    def lane_link(key, number):
+        return url_for("projects.dashboard", project_id=project.id, _anchor=key,
+                       **{**pages, key: number})
 
 
 
@@ -118,7 +154,8 @@ def dashboard(project_id):
                            project=project,
                            org=org,
                            pending_tasks=pending_tasks, comments=comments,
-                           comment_counts=counts, expanded=expanded,
+                           comment_counts=counts, expanded=expanded, totals=totals,
+                           pages=pages, limits=limits, lane_link=lane_link,
                            working_tasks=working_tasks,
                            completed_tasks=completed_tasks,
                            org_members=org_members,

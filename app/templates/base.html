@@ -148,7 +148,8 @@
             </div>
 
             <!-- Notification Bell -->
-            {% set unread_count = current_user.notifications.filter_by(is_read=False).count() %}
+            {% set recent_notifs = current_user.get_recent_notifications(10) %}
+            {% set unread_count = current_user.notifications.filter_by(is_read=False).count() if recent_notifs|length == 10 else recent_notifs|rejectattr('is_read')|list|length %}
             <div class="sidebar-section" style="margin-top:auto;">
                 <div class="notif-wrapper sidebar-link" style="cursor:pointer;"
                      x-data="{ notifOpen: false }" @click="notifOpen = !notifOpen" @click.outside="notifOpen = false">
@@ -174,7 +175,6 @@
                         </div>
 
                         <div class="notif-list">
-                            {% set recent_notifs = current_user.get_recent_notifications(10) %}
                             {% for notif in recent_notifs %}
                             <form action="{{ url_for('notifications.mark_read', notification_id=notif.id) }}" method="POST" style="margin:0;">
                                 <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">

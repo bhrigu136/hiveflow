@@ -25,10 +25,10 @@
             {% if org_members %}
             <div class="kb-avatars" title="Team members">
                 {% for m in org_members[:4] %}
-                {% if m.user.profile_picture and m.user.profile_picture != 'default.png' %}
-                    <img src="{{ m.user.profile_picture if '://' in m.user.profile_picture else url_for('static', filename='uploads/profiles/' + m.user.profile_picture) }}" alt="" title="{{ m.user.name or m.user.username }}">
+                {% if m.profile_picture and m.profile_picture != 'default.png' %}
+                    <img src="{{ m.profile_picture if '://' in m.profile_picture else url_for('static', filename='uploads/profiles/' + m.profile_picture) }}" alt="" title="{{ m.name or m.username }}">
                 {% else %}
-                <span title="{{ m.user.name or m.user.username }}">{{ (m.user.name or m.user.username or 'U')[0]|upper }}</span>
+                <span title="{{ m.name or m.username }}">{{ (m.name or m.username or 'U')[0]|upper }}</span>
                 {% endif %}
                 {% endfor %}
                 {% if org_members|length > 4 %}<span class="kb-avatars-more">+{{ org_members|length - 4 }}</span>{% endif %}
@@ -48,11 +48,20 @@
                        ('In Progress','zap',working_tasks,'Pick up a pending task to get rolling.'),
                        ('Completed','check-circle-2',completed_tasks,'Wins land here. Keep going!')] %}
         {% for label, icon, items, empty in cols %}
-        <div class="kb-col">
+        {% set key = ['pending', 'working', 'done'][loop.index0] %}
+        {% set status = ['Pending', 'Working', 'Completed'][loop.index0] %}
+        <div class="kb-col" id="{{ key }}">
             <div class="kb-col-head">
                 <span class="kb-col-title"><i data-lucide="{{ icon }}"></i> {{ label }}</span>
-                <span class="ui-badge">{{ items|length }}</span>
+                <span class="ui-badge">{{ totals.get(status, 0) }}</span>
             </div>
+            {% if limits[key] > 1 %}
+            <nav aria-label="{{ label }} pages" style="display:flex;gap:1rem;justify-content:center;padding:.5rem">
+                {% if pages[key] > 1 %}<a href="{{ lane_link(key, pages[key]-1) }}">Newer</a>{% endif %}
+                <span>{{ pages[key] }} / {{ limits[key] }}</span>
+                {% if pages[key] < limits[key] %}<a href="{{ lane_link(key, pages[key]+1) }}">Older</a>{% endif %}
+            </nav>
+            {% endif %}
             <div class="kb-col-body">
                 {% for task in items %}{% include 'projects/_task_card.html' %}
                 {% else %}<div class="kb-empty"><i data-lucide="inbox"></i><span>{{ empty }}</span></div>{% endfor %}
@@ -69,7 +78,7 @@
         <div class="ui-field"><label class="ui-field-label">Description</label><textarea class="ui-textarea" name="description" rows="3" placeholder="Add details or notes…"></textarea></div>
         <div style="display:flex;gap:var(--space-3);">
             <div class="ui-field" style="flex:1;"><label class="ui-field-label">Priority</label><select class="ui-select" name="priority"><option>Low</option><option selected>Medium</option><option>High</option></select></div>
-            <div class="ui-field" style="flex:1;"><label class="ui-field-label">Assign to</label><select class="ui-select" name="assigned_to"><option value="">Unassigned</option>{% for member in org_members %}<option value="{{ member.user.id }}">{{ member.user.name if member.user.name else member.user.username }}</option>{% endfor %}</select></div>
+            <div class="ui-field" style="flex:1;"><label class="ui-field-label">Assign to</label><select class="ui-select" name="assigned_to"><option value="">Unassigned</option>{% for member in org_members %}<option value="{{ member.id }}">{{ member.name if member.name else member.username }}</option>{% endfor %}</select></div>
         </div>
         <div style="display:flex;justify-content:flex-end;gap:var(--space-2);margin-top:var(--space-2);">
             <button type="button" class="ui-btn ui-btn--ghost" @click="newTask=false">Cancel</button>
@@ -90,7 +99,7 @@
             <div class="ui-field" style="flex:1;"><label class="ui-field-label">Priority</label><select class="ui-select" name="priority" x-model="edit.priority"><option>Low</option><option>Medium</option><option>High</option></select></div>
             <div class="ui-field" style="flex:1;"><label class="ui-field-label">Status</label><select class="ui-select" name="status" x-model="edit.status"><option value="Pending">Pending</option><option value="Working">In Progress</option><option value="Completed">Completed</option></select></div>
         </div>
-        <div class="ui-field"><label class="ui-field-label">Assign to</label><select class="ui-select" name="assigned_to" x-model="edit.assigned"><option value="">Unassigned</option>{% for member in org_members %}<option value="{{ member.user.id }}">{{ member.user.name if member.user.name else member.user.username }}</option>{% endfor %}</select></div>
+        <div class="ui-field"><label class="ui-field-label">Assign to</label><select class="ui-select" name="assigned_to" x-model="edit.assigned"><option value="">Unassigned</option>{% for member in org_members %}<option value="{{ member.id }}">{{ member.name if member.name else member.username }}</option>{% endfor %}</select></div>
         <div style="display:flex;justify-content:flex-end;gap:var(--space-2);margin-top:var(--space-2);">
             <button type="button" class="ui-btn ui-btn--ghost" @click="editTask=false">Cancel</button>
             <button type="submit" class="ui-btn ui-btn--primary">Save changes</button>

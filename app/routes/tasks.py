@@ -307,7 +307,7 @@ def add_task():
 # Authorization helper for tasks that may belong to a project (org-scoped).
 # action: 'status' (toggle), 'edit', or 'delete'.
 def _authorize_task(task_id, action):
-    task = Task.query.get_or_404(task_id)
+    task = Task.query.options(db.joinedload(Task.project)).filter_by(id=task_id).first_or_404()
 
     def _deny(reason, status=403):
         current_app.logger.warning("task_access_denied action=%s status=%s", action, status)
@@ -320,7 +320,7 @@ def _authorize_task(task_id, action):
         return task
 
     # Project task — check org membership and role.
-    project = Project.query.get(task.project_id)
+    project = task.project
     if not project:
         _deny("project missing", 404)
 
@@ -608,7 +608,8 @@ def edit_task(task_id):
     db.session.commit()
 
     # UPDATE GOOGLE CALENDAR EVENT (IF EXISTS)
-    _update_task_calendar_event(task, deadline, time_slot)
+    if deadline or time_slot:
+        _update_task_calendar_event(task, deadline, time_slot)
 
     flash("Task updated successfully.", "success")
     return redirect(fallback_redirect)
