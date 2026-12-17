@@ -32,7 +32,11 @@ def protect(application, password):
                     "Cache-Control": "no-store",
                 })
         request.environ.pop("HTTP_AUTHORIZATION", None)
-        return Response.from_app(application, request.environ)
+        from time import perf_counter
+        start = perf_counter()
+        response = Response.from_app(application, request.environ)
+        response.headers["X-Stage-Ms"] = str(round((perf_counter()-start)*1000, 2))
+        return response
     return gate
 
 
@@ -50,3 +54,5 @@ if __name__ == "__main__":
     with candidate.app_context():
         upgrade()
     rehearse(candidate, os.environ['STAGING_PASSWORD'])
+    from hosted_capacity import prepare
+    prepare(candidate)
