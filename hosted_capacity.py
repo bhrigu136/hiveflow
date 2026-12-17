@@ -14,7 +14,7 @@ from datetime import datetime, timezone
 import requests
 
 HOST = "hiveflow-dev1-staging.onrender.com"
-SLUG = "phase8-dec17e"
+SLUG = "phase8-dec17f"
 SERVICE = "srv-dchd73c9v7es73bkk0hg"
 
 
@@ -171,6 +171,11 @@ def run(payload):
         if (n+1) % 10 == 0:
             report("logins", n+1)
         time.sleep(13)
+    # Discard sockets idle during sign-in, preserving each user's cookie jar.
+    for client in clients:
+        client.get_adapter("https://" + HOST).close()
+        send(client, "/health/live")
+        time.sleep(0.4)
     base = "/api/meetings/" + str(payload["meeting"])
     segments = [dict(seq=n, text="We will write synthetic notes tomorrow. "*8) for n in range(80)]
     check(send(clients[0], base+"/segment", json=dict(segments=segments)).json()["stored"] == 80,
@@ -298,5 +303,5 @@ if __name__ == "__main__":
                                 "AND created_by=(SELECT id FROM \"user\" WHERE username=%s)",
                                 (result, SLUG, SLUG+"0"))
     except Exception as exc:
-        report("STOP", type(exc).__name__, "")
+        report("STOP", type(exc).__name__, type(exc.__context__).__name__)
         sys.exit(1)
