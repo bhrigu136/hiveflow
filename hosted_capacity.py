@@ -14,7 +14,7 @@ from datetime import datetime, timezone
 import requests
 
 HOST = "hiveflow-dev1-staging.onrender.com"
-SLUG = "phase8-dec17d"
+SLUG = "phase8-dec17e"
 SERVICE = "srv-dchd73c9v7es73bkk0hg"
 
 
@@ -65,8 +65,13 @@ def prepare(app):
     from tests.factories import make_org, make_project, make_task, add_member
     target()
     with app.app_context():
-        if Organization.query.filter_by(slug=SLUG).first():
-            report("already claimed")
+        prior = Organization.query.filter_by(slug=SLUG).first()
+        if prior:
+            if prior.description and prior.description.startswith("preparing\n"):
+                with open(".bench8", "w") as stream:
+                    stream.write(prior.description)
+            else:
+                report("already claimed")
             return
         password = secrets.token_urlsafe(32)
         users = [User(username=f"{SLUG}{n}", email=f"{SLUG}{n}@example.invalid",
@@ -149,6 +154,14 @@ def run(payload):
     target()
     # Allow the new service to become live before creating authenticated sessions.
     report("preparing")
+    import psycopg2
+    with psycopg2.connect(os.environ["DATABASE_URL"], connect_timeout=6) as conn:
+        with conn.cursor() as cur:
+            cur.execute('UPDATE login_session SET revoked=true, revoked_at=NOW() '
+                        'WHERE NOT revoked AND user_id IN (SELECT id FROM "user" '
+                        'WHERE username=ANY(%s) AND email=username || %s)',
+                        ([f"phase8-dec17d{n}" for n in range(50)], "@example.invalid"))
+            report("previous cleanup", cur.rowcount)
     time.sleep(60)
     clients = []
     expected = {tid: f"Probe {n}" for n, tid in enumerate(payload["tasks"])}
@@ -277,6 +290,13 @@ if __name__ == "__main__":
                                 (names, "@example.invalid"))
                     count = cur.rowcount
             report("revoked remaining", count)
+            with open(".bench8") as stream:
+                result = stream.read()
+            with psycopg2.connect(os.environ["DATABASE_URL"], connect_timeout=6) as conn:
+                with conn.cursor() as cur:
+                    cur.execute("UPDATE organization SET description=%s WHERE slug=%s "
+                                "AND created_by=(SELECT id FROM \"user\" WHERE username=%s)",
+                                (result, SLUG, SLUG+"0"))
     except Exception as exc:
         report("STOP", type(exc).__name__, "")
         sys.exit(1)
