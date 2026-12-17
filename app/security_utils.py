@@ -260,7 +260,11 @@ def track_request() -> bool:
     if not current_user.is_authenticated:
         return True
     token = session.get(SESSION_KEY)
-    ls = LoginSession.query.filter_by(session_token=token, user_id=current_user.id).first() if token else None
+    loaded = g.pop("loaded_device", None)
+    if loaded and loaded[:2] == (token, current_user.id):
+        ls = loaded[2]
+    else:
+        ls = LoginSession.query.filter_by(session_token=token, user_id=current_user.id).first() if token else None
     if ls is None or ls.revoked:
         # This device was logged out remotely — end the session now.
         session.pop(SESSION_KEY, None)

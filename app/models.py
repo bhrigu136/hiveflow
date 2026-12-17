@@ -8,6 +8,22 @@ import json
 
 @login_manager.user_loader
 def load_user(user_id):
+    from flask import g, has_request_context, session
+    from app.security_utils import SESSION_KEY
+
+    token = session.get(SESSION_KEY) if has_request_context() else None
+    if token:
+        result = db.session.execute(
+            db.select(User, LoginSession)
+            .outerjoin(LoginSession, (LoginSession.user_id == User.id) &
+                       (LoginSession.session_token == token))
+            .where(User.id == int(user_id))
+        ).one_or_none()
+        if result is None:
+            return None
+        user, device = result
+        g.loaded_device = (token, user.id, device)
+        return user
     return db.session.get(User, int(user_id))
 
 class User(UserMixin, db.Model):
