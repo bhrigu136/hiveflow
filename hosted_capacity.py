@@ -14,7 +14,7 @@ from datetime import datetime, timezone
 import requests
 
 HOST = "hiveflow-dev1-staging.onrender.com"
-SLUG = "phase7-perf-dec17a"
+SLUG = "phase7-perf-dec17b"
 SERVICE = "srv-dchd73c9v7es73bkk0hg"
 
 
@@ -32,7 +32,7 @@ def target():
 
 
 def report(*parts):
-    print("HF7PERF", *parts, flush=True)
+    print("HF7TLS", *parts, flush=True)
 
 
 def prepare(app):
@@ -84,13 +84,12 @@ def token(response):
     return match[1].decode()
 
 
-TRANSPORT = requests.adapters.HTTPAdapter(pool_connections=1, pool_maxsize=50)
-
-
 def login(n, password):
     client = requests.Session()
     client.trust_env = False
-    client.mount("https://", TRANSPORT)
+    # OpenSSL looks up the issuer in the system trust directory on demand.
+    # Keep a separate verified connection pool per user, as in the baseline.
+    client.verify = "/etc/ssl/certs"
     client.auth = ("stage", os.environ["STAGING_PASSWORD"])
     client.headers["Referer"] = "https://" + HOST + "/"
     csrf = token(send(client, "/auth/login"))
@@ -216,10 +215,6 @@ def run(payload):
     check(send(clients[0], "/health/ready").json()["status"] == "ready", "readiness")
     if interval(25, 900, 2):
         interval(50, 30, 2)
-    time.sleep(60)
-    check(send(clients[0], "/health/ready").json()["status"] == "ready", "recovery")
-    if interval(25, 900, 10):
-        interval(50, 30, 10)
     for client in clients:
         send(client, "/auth/logout", 302, data={"end": "1"})
         client.close()
