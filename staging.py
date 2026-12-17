@@ -50,5 +50,3 @@ if __name__ == "__main__":
     with candidate.app_context():
         upgrade()
     rehearse(candidate, os.environ['STAGING_PASSWORD'])
-    from hosted_capacity import prepare
-    prepare(candidate)
