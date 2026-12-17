@@ -10,7 +10,7 @@ from app.utils import create_notification
 from app.services.analytics import project_analytics, member_task_breakdown
 from app.services.github import connect_repository
 from app.authz import (require_org_member, require_org_admin,
-                       by_slug, by_project, redirect_flash, get_membership)
+                       by_slug, by_project, redirect_flash)
 
 projects_bp = Blueprint('projects', __name__, url_prefix='/projects')
 
@@ -70,12 +70,13 @@ def create_project(org_slug):
 @projects_bp.route('/<int:project_id>')
 @login_required
 def dashboard(project_id):
-    project = (Project.query.options(joinedload(Project.organization))
-               .filter_by(id=project_id).first_or_404())
+    # Preserve the missing-resource 404 and the non-member redirect in one lookup.
+    project, membership = (db.session.query(Project, OrgMember)
+        .outerjoin(OrgMember, db.and_(OrgMember.org_id == Project.org_id,
+                                     OrgMember.user_id == current_user.id))
+        .options(joinedload(Project.organization))
+        .filter(Project.id == project_id).first_or_404())
     org = project.organization
-
-    # Verify membership
-    membership = get_membership(org.id)
     if not membership:
         flash('You do not have permission to view this project.', 'danger')
         return redirect(url_for('orgs.list_orgs'))

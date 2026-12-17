@@ -14,7 +14,7 @@ from datetime import datetime, timezone
 import requests
 
 HOST = "hiveflow-dev1-staging.onrender.com"
-SLUG = "phase8-dec17c"
+SLUG = "phase8-dec17d"
 SERVICE = "srv-dchd73c9v7es73bkk0hg"
 
 
@@ -48,7 +48,7 @@ def cpu():
 
 def queues(done, depth):
     port = f":{int(os.environ.get('PORT', 10000)):04X}"
-    while not done.wait(0.5):
+    while not done.wait(2):
         try:
             with open("/proc/net/tcp") as stream:
                 for row in stream:

@@ -64,6 +64,9 @@ def test_dashboard_query_count_and_scoped_previews(app):
     assert b"Unrelated private note" not in client.get(f"{url}?thread={foreign_id}").data
     outsider = login(app.test_client(), "other")
     assert outsider.get(f"{url}?thread={tid}").status_code == 302
+    assert outsider.get("/orgs/alpha").status_code == 302
+    assert outsider.get("/orgs/absent-team").status_code == 404
+    assert outsider.get("/projects/9999999").status_code == 404
 
 
 def test_independent_board_pages_and_deep_links(app):

@@ -9,7 +9,7 @@ from app.models import Organization, OrgMember, Project, Task, User
 from app.extensions import db, limiter
 from app.utils import create_notification
 from app.services.analytics import org_analytics, member_task_breakdown
-from app.authz import is_org_member, get_membership, require_org_admin, by_slug, redirect_flash
+from app.authz import is_org_member, require_org_admin, by_slug, redirect_flash
 
 orgs_bp = Blueprint('orgs', __name__, url_prefix='/orgs')
 
@@ -130,17 +130,19 @@ def join_org():
 @orgs_bp.route('/<slug>')
 @login_required
 def dashboard(slug):
-    org = Organization.query.filter_by(slug=slug).first_or_404()
-
-    # Check if user is a member
-    membership = get_membership(org.id)
+    # Preserve the missing-resource 404 and the non-member redirect in one lookup.
+    org, membership = (db.session.query(Organization, OrgMember)
+        .outerjoin(OrgMember, db.and_(OrgMember.org_id == Organization.id,
+                                     OrgMember.user_id == current_user.id))
+        .filter(Organization.slug == slug).first_or_404())
     if not membership:
         flash('You do not have permission to view this organization.', 'danger')
         return redirect(url_for('orgs.list_orgs'))
 
     roster = (db.session.query(OrgMember.role, User.id, User.username, User.name, User.profile_picture)
               .join(User, User.id == OrgMember.user_id).filter(OrgMember.org_id == org.id))
-    member_count = roster.count()
+    member_count = (db.session.query(db.func.count(OrgMember.id))
+                    .filter(OrgMember.org_id == org.id).scalar())
     last_page = max(1, (member_count + 11) // 12)
     page = max(1, min(last_page, request.args.get("members", 1, type=int)))
     members = roster.order_by(OrgMember.id).offset((page - 1) * 12).limit(12).all()
