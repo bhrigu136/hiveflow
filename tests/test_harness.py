@@ -25,7 +25,7 @@ def test_app_boots_and_serves(client):
 
 @pytest.mark.integration
 def test_protected_route_redirects_to_login(client):
-    resp = client.get('/')
+    resp = client.get('/tasks')
     assert resp.status_code == 302
     assert '/auth/login' in resp.headers['Location']
 

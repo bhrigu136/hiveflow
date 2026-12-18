@@ -153,6 +153,17 @@ def home():
 
 
 @tasks_bp.route('/')
+def landing():
+    if current_user.is_authenticated:
+        return view_tasks()
+    return render_template('landing.html', demo_only=False)
+
+
+@tasks_bp.get('/demo')
+def demo():
+    return render_template('landing.html', demo_only=True)
+
+
 @tasks_bp.route('/tasks')
 @login_required
 def view_tasks():
