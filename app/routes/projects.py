@@ -116,22 +116,25 @@ def dashboard(project_id):
     comments = {task.id: [] for task in tasks}
     # Fetch one preview per collapsed card. Scope expanded threads to this board.
     counts = {task.id: 0 for task in tasks}
-    latest = []
-    for task_id, count, last_id in (db.session.query(
-            TaskComment.task_id, db.func.count(TaskComment.id), db.func.max(TaskComment.id))
-            .filter(TaskComment.task_id.in_(comments)).group_by(TaskComment.task_id)):
-        if task_id in comments:
-            counts[task_id] = count
-            latest.append(last_id)
-    if latest:
-        selection = TaskComment.id.in_(latest)
+    if comments:
+        stats = (db.session.query(
+            TaskComment.task_id, db.func.count().label("total"),
+            db.func.max(TaskComment.id).label("latest"))
+            .filter(TaskComment.task_id.in_(comments))
+            .group_by(TaskComment.task_id).subquery())
+        selection = TaskComment.id == stats.c.latest
         if expanded in comments:
             selection = db.or_(selection, TaskComment.task_id == expanded)
-        for comment in (TaskComment.query.join(Task).filter(Task.project_id == project.id, selection)
-                        .options(joinedload(TaskComment.creator).load_only(User.name, User.username))
-                        .order_by(TaskComment.id)):
-            if comment.task_id in comments:
-                comments[comment.task_id].append(comment)
+        # Read counts and previews in one snapshot, including every row of an open thread.
+        previews = (db.session.query(TaskComment, stats.c.total)
+                    .join(stats, stats.c.task_id == TaskComment.task_id)
+                    .join(Task, Task.id == TaskComment.task_id)
+                    .filter(Task.project_id == project.id, selection)
+                    .options(joinedload(TaskComment.creator).load_only(User.name, User.username))
+                    .order_by(TaskComment.id))
+        for comment, total in previews:
+            counts[comment.task_id] = total
+            comments[comment.task_id].append(comment)
 
     # Separate tasks by status for a Kanban view
     pending_tasks = [t for t in tasks if t.status == 'Pending']

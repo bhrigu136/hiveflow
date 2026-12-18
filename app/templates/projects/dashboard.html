@@ -3,6 +3,9 @@
 {% block title %}{{ project.name }} — HiveFlow{% endblock %}
 
 {% block content %}
+{% from 'projects/_task_card.html' import task_card with context %}
+{% set board_token = csrf_token() %}
+{% set return_url = request.url %}
 <div id="boardUpdateBanner" class="kb-update-banner" style="display:none;">
     <span><i data-lucide="refresh-cw"></i> The board changed — refreshing in <span id="boardUpdateCountdown">3</span>s</span>
     <button type="button" id="boardUpdateNow" class="ui-btn ui-btn--sm ui-btn--secondary">Refresh now</button>
@@ -63,7 +66,7 @@
             </nav>
             {% endif %}
             <div class="kb-col-body">
-                {% for task in items %}{% include 'projects/_task_card.html' %}
+                {% for task in items %}{{ task_card(task, board_token, return_url) }}
                 {% else %}<div class="kb-empty"><i data-lucide="inbox"></i><span>{{ empty }}</span></div>{% endfor %}
             </div>
         </div>
