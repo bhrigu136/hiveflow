@@ -14,7 +14,7 @@ from datetime import datetime, timezone
 import requests
 
 HOST = "hiveflow-dev1-staging.onrender.com"
-SLUG = "free9-dec18a"
+SLUG = "free9-dec18b"
 SERVICE = "srv-dchd73c9v7es73bkk0hg"
 
 
@@ -185,7 +185,7 @@ def run(payload):
         client_cpu = time.process_time()
         threading.Thread(target=queues, args=(finished, depths), daemon=True).start()
         report("begin", size, "pause", pause)
-        if size == 5:
+        if pause == 5:
             send(clients[0], base+"/finalize", 202, json={})
 
         def visit(n):
@@ -262,10 +262,7 @@ def run(payload):
         return not overloaded
 
     check(send(clients[0], "/health/ready").json()["status"] == "ready", "readiness")
-    for size in (5, 10, 15, 25):
-        if not interval(size, 180, 5):
-            break
-    else:
+    if interval(25, 180, 5):
         interval(25, 900, 2)
     for client in clients:
         send(client, "/auth/logout", 302, data={"end": "1"})
