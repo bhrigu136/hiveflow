@@ -11,7 +11,7 @@
     <button type="button" id="boardUpdateNow" class="ui-btn ui-btn--sm ui-btn--secondary">Refresh now</button>
 </div>
 
-<div x-data="kanban()">
+<div class="project-workspace" x-data="kanban()">
     <!-- Header -->
     <nav class="kb-breadcrumb">
         <a href="{{ url_for('orgs.list_orgs') }}">Teams</a> <span>/</span>
@@ -45,6 +45,11 @@
         </div>
     </div>
 
+    <nav class="lane-links" aria-label="Jump to task status">
+        {% for key, status, label in [('pending','Pending','Pending'), ('working','Working','In progress'), ('done','Completed','Done')] %}
+        <a href="#{{ key }}">{{ label }} <b>{{ totals.get(status, 0) }}</b></a>
+        {% endfor %}
+    </nav>
     <!-- Board -->
     <div class="kb-board">
         {% set cols = [('Pending','circle',pending_tasks,'Nothing here yet. Add a task to get started.'),
@@ -53,7 +58,7 @@
         {% for label, icon, items, empty in cols %}
         {% set key = ['pending', 'working', 'done'][loop.index0] %}
         {% set status = ['Pending', 'Working', 'Completed'][loop.index0] %}
-        <div class="kb-col" id="{{ key }}">
+        <div class="kb-col" id="{{ key }}" tabindex="-1">
             <div class="kb-col-head">
                 <span class="kb-col-title"><i data-lucide="{{ icon }}"></i> {{ label }}</span>
                 <span class="ui-badge">{{ totals.get(status, 0) }}</span>

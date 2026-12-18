@@ -32,7 +32,11 @@ def protect(application, password):
                     "Cache-Control": "no-store",
                 })
         request.environ.pop("HTTP_AUTHORIZATION", None)
-        return Response.from_app(application, request.environ)
+        response = Response.from_app(application, request.environ)
+        if request.path == "/health/live" and os.getenv("RENDER_GIT_COMMIT"):
+            response.headers["X-Staging-Revision"] = os.environ["RENDER_GIT_COMMIT"][:12]
+            response.headers["Cache-Control"] = "no-store"
+        return response
     return gate
 
 

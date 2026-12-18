@@ -20,13 +20,18 @@ def test_staging_target():
             verify(config | change)
 
 
-def test_staging_access():
+def test_staging_access(monkeypatch):
     @Request.application
     def echo(request):
         assert "Authorization" not in request.headers
         return Response(request.get_data())
 
     client = Client(protect(echo, "synthetic"))
+    monkeypatch.setenv("RENDER_GIT_COMMIT", "abc123456789" + "0" * 28)
+    live = client.get("/health/live")
+    assert live.headers["X-Staging-Revision"] == "abc123456789"
+    assert live.headers["Cache-Control"] == "no-store"
+    assert "X-Staging-Revision" not in client.get("/").headers
     assert client.get("/health/ready").status_code == 200
     for path in ["/", "/auth/login", "/health/ready/other"]:
         assert client.get(path).status_code == 401

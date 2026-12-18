@@ -1,0 +1,107 @@
+"""Responsive workspace checks on synthetic SQLite.
+
+Set HIVEFLOW_BROWSER_ASSETS to a folder with alpine.js and lucide.js
+to exercise the task editor without contacting third-party services.
+"""
+
+import os
+from pathlib import Path
+from threading import Thread
+
+from flask_migrate import upgrade
+from playwright.sync_api import sync_playwright, expect
+from werkzeug.serving import make_server
+
+from app import create_app, extensions
+from app.config import TestConfig
+from app.extensions import db
+from tests.factories import make_org, make_project, make_task, make_user
+
+
+def test_workspace_browser(tmp_path, monkeypatch):
+    config = TestConfig()
+    config.SQLALCHEMY_DATABASE_URI = "sqlite:///" + (tmp_path / "tracker.db").as_posix()
+    config.WTF_CSRF_ENABLED = True
+    config.PUSHER_KEY = ""
+    monkeypatch.setattr(extensions, "get_pusher", lambda: None)
+    app = create_app(config)
+    with app.app_context():
+        upgrade()
+        user = make_user("pilot")
+        title = 'Review "Launch" & confirm the project timeline'
+        make_task(user, title=title)
+        make_task(user, title="x" * 90)
+        make_task(user, project=make_project(make_org("Alpha", user), user), title=title)
+        db.session.commit()
+
+    server = make_server("127.0.0.1", 0, app)
+    thread = Thread(target=server.serve_forever, daemon=True)
+    thread.start()
+    origin = f"http://127.0.0.1:{server.server_port}"
+    try:
+        with sync_playwright() as runner:
+            options = {"channel": "msedge"} if os.name == "nt" else {}
+            browser = runner.chromium.launch(**options)
+            page = browser.new_page()
+            assets = os.getenv("HIVEFLOW_BROWSER_ASSETS")
+
+            def intercept(route):
+                url = route.request.url
+                if url.startswith(origin + "/"):
+                    route.continue_()
+                elif assets and url.startswith(("https://unpkg.com/lucide@", "https://unpkg.com/alpinejs@")):
+                    name = "lucide.js" if "/lucide@" in url else "alpine.js"
+                    route.fulfill(path=Path(assets) / name, content_type="application/javascript")
+                else:
+                    route.abort()
+
+            page.route("**/*", intercept)
+            page.goto(origin + "/auth/login")
+            page.locator('input[name="email"]:visible').fill("pilot@example.com")
+            page.locator('input[name="password"]').fill("Passw0rd")
+            page.locator('form:has(input[name="password"]) button[type="submit"]').click()
+            for width in (320, 390, 768, 1024, 1440):
+                page.set_viewport_size({"width": width, "height": 740})
+                page.emulate_media(color_scheme="dark" if width in (320, 768) else "light")
+                for path in ("/tasks?date=all", "/projects/1", "/orgs/alpha"):
+                    assert page.goto(origin + path).status == 200
+                    assert page.evaluate("document.documentElement.scrollWidth <= innerWidth"), (width, path)
+                    if width == 390:
+                        page.screenshot(path=str(tmp_path / (path.split("/")[1].split("?")[0]+".png")))
+                    if width <= 960:
+                        menu = page.locator(".mobile-menu-btn")
+                        menu.click(timeout=4000)
+                        expect(page.locator(".drawer-close")).to_be_focused()
+                        expect(menu).to_have_attribute("aria-expanded", "true")
+                        page.keyboard.press("Escape")
+                        expect(menu).to_be_focused()
+                        expect(menu).to_have_attribute("aria-expanded", "false")
+                        if path.startswith("/projects"):
+                            assert page.locator(".lane-links a").first.evaluate(
+                                "el => parseFloat(getComputedStyle(el).fontSize) >= 12"
+                            )
+                            page.locator('.lane-links a[href="#done"]').click(timeout=4000)
+                            expect(page.locator("#done")).to_be_in_viewport()
+                    if path.startswith("/tasks"):
+                        expect(page.locator(".task-filter-row select")).to_be_visible()
+                        expect(page.locator(".quick-task-form input[type=date]")).to_be_visible()
+                        if assets:
+                            page.locator(".task-copy").filter(has_text=title).click(timeout=4000)
+                            expect(page.locator(".task-edit-panel input[name=title]")).to_have_value(title)
+                            page.keyboard.press("Escape")
+            if assets:
+                page.goto(origin + "/tasks?date=all")
+                page.locator(".task-copy").filter(has_text=title).click()
+                page.locator(".task-edit-panel input[name=title]").fill("Approve launch")
+                page.get_by_role("button", name="Save changes", exact=True).click()
+                page.goto(origin + "/tasks?date=all")
+                expect(page.locator(".task-title").filter(has_text="Approve launch")).to_be_visible()
+            page.goto(origin + "/tasks?date=all&q=missing")
+            expect(page.get_by_text("Clear filters")).to_be_visible()
+            browser.close()
+    finally:
+        server.shutdown()
+        thread.join()
+        server.server_close()
+        with app.app_context():
+            db.engine.dispose()
