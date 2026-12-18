@@ -53,7 +53,34 @@
     get('[role=status]').textContent = message;
   }
 
+  const sample = get('#sample');
+  const scenarios = [
+    {
+      review: 'Launch review',
+      summary: get('article p').textContent,
+      actions: ['Check mobile layout', 'Draft launch announcement']
+    },
+    {
+      review: 'Kickoff recap',
+      summary: 'The client agreed to a weekly review. Maya will share the brief and Leo will schedule the first check-in.',
+      actions: ['Share the brief', 'Schedule first check-in'],
+      titles: ['Confirm success criteria', 'Collect brand files', 'Map milestones',
+        'Prepare welcome pack', 'Sign agreement', 'Hold kickoff']
+    },
+    {
+      review: 'Release review',
+      summary: 'The beta is complete. Maya will verify the final build and Leo will publish the release notes.',
+      actions: ['Verify final build', 'Publish release notes'],
+      titles: ['Review open issues', 'Update help center', 'Check accessibility',
+        'Test upgrade path', 'Close beta', 'Collect feedback']
+    }
+  ];
+  sample.onchange = reset;
   function reset() {
+    const scenario = scenarios[sample.selectedIndex];
+    get('h2').textContent = sample.value;
+    get('article h3').textContent = scenario.review;
+    get('article p').textContent = scenario.summary;
     tasks = [
       ['Design the brand kit', 'Maya', 'High', 0],
       ['Write homepage copy', 'Leo', 'Medium', 0],
@@ -61,7 +88,9 @@
       ['Edit team portraits', 'Maya', 'Low', 1],
       ['Choose studio name', 'Leo', 'Low', 2],
       ['Register domain', 'Aria', 'High', 2]
-    ].map(([title, owner, priority, stage]) => ({title, owner, priority, stage}));
+    ].map(([title, owner, priority, stage], i) => ({
+      title: scenario.titles?.[i] ?? title, owner, priority, stage
+    }));
     form.reset();
     input.setCustomValidity('');
     get('#convert').disabled = false;
@@ -73,9 +102,10 @@
   get('#board').onclick = () => showNotes(false);
   get('#notes').onclick = () => showNotes(true);
   get('#convert').onclick = event => {
+    const [first, second] = scenarios[sample.selectedIndex].actions;
     tasks.unshift(
-      {title: 'Check mobile layout', owner: 'Maya', priority: 'High', stage: 0},
-      {title: 'Draft launch announcement', owner: 'Leo', priority: 'Medium', stage: 0}
+      {title: first, owner: 'Maya', priority: 'High', stage: 0},
+      {title: second, owner: 'Leo', priority: 'Medium', stage: 0}
     );
     event.currentTarget.disabled = true;
     event.currentTarget.textContent = 'Tasks already created';

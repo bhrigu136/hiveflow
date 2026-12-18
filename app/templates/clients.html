@@ -1,0 +1,65 @@
+{% set title = {'guide':'Team guide','contact':'Contact & feedback','pricing':'Pricing'}[page] %}
+{% set email = 'tamanna900620@gmail.com' %}
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{{ title }} · HiveFlow</title>
+  <link rel="stylesheet" href="{{ url_for('static',filename='css/landing.css') }}">
+  {% if page == 'contact' %}<script defer src="{{ url_for('static',filename='js/contact.js') }}"></script>{% endif %}
+</head>
+<body>
+<header>
+  <a class="brand" href="{{ url_for('tasks.landing') }}"><img width="38" height="38" src="{{ url_for('static',filename='img/hiveflow-mark.svg') }}" alt="">HiveFlow</a>
+  <nav>{% include 'components/client_links.html' %}</nav>
+  <a class="primary" href="{{ url_for('tasks.demo') }}">Live demo</a>
+</header>
+<main class="client">
+  <b>{{ title }}</b>
+  {% if page == 'guide' %}
+  <h1>Run your first <em>team meeting.</em></h1>
+  <p>Take a client kickoff from a conversation to a board your whole team can follow.</p>
+  <div class="grid">
+    <section><b>01 · Before</b><h2>Set up a team</h2>
+      <p>Choose a team or create one. Select New project and name it for the outcome, like “Launch the new site”. Share the invitation privately.</p>
+      <a href="{{ url_for('orgs.list_orgs') if current_user.is_authenticated else url_for('auth.register') }}">{{ 'Open teams' if current_user.is_authenticated else 'Create an account' }} →</a></section>
+    <section><b>02 · During</b><h2>Record decisions</h2>
+      <p>Capture what changed, who owns each action and when it’s due. Review the notes together before turning decisions into tasks.</p>
+      <a href="{{ url_for('meeting_intel.notes_index') if current_user.is_authenticated else url_for('tasks.demo') }}">{{ 'Open notes' if current_user.is_authenticated else 'Try sample notes' }} →</a></section>
+    <section><b>03 · After</b><h2>Review the board</h2>
+      <p>At the next check-in, start with unfinished tasks. Ask what is blocking each owner and confirm which work is complete.</p>
+      <a href="{{ url_for('orgs.list_orgs') if current_user.is_authenticated else url_for('auth.login') }}">{{ 'Find your project' if current_user.is_authenticated else 'Sign in' }} →</a></section>
+  </div>
+  <aside><h2>Try a two-minute walkthrough</h2>
+    <p>In the demo, choose Client onboarding. Open Meeting notes and create two tasks. Start “Share the brief”, then finish it. Three of eight tasks are now complete.</p>
+    <a href="{{ url_for('tasks.demo') }}">Open the sample board →</a>
+  </aside>
+  {% elif page == 'pricing' %}
+  <h1>Explore first. <em>Plan together.</em></h1>
+  <p>Try a sample project before deciding what your team needs.</p>
+  <div class="grid plans">
+    <section><b>Interactive demo</b><h2>Free</h2>
+      <p>Explore three sample projects, turn example notes into tasks and move work across the board. No HiveFlow account required. Changes reset on refresh.</p>
+      <a class="primary" href="{{ url_for('tasks.demo') }}">Try the demo →</a></section>
+    <section><b>Team project</b><h2>Request a quote</h2>
+      <p>Tell us your team size, timeline and how you track work today. Discuss scope and pricing before committing. This page takes no payment.</p>
+      <a class="secondary" href="{{ url_for('tasks.clients',page='contact') }}">Discuss your project →</a></section>
+  </div>
+  {% else %}
+  <h1>Talk to <em>HiveFlow.</em></h1>
+  <p>Ask about a project or tell us what you’d change. Leave out passwords, private links and client data.</p>
+  <section class="letter">
+    <label for="topic">Topic</label>
+    <select id="topic"><option>Project quote</option><option>Demo request</option><option>Product feedback</option><option>Report a problem</option></select>
+    <label for="message">Your message</label>
+    <textarea id="message" rows="5" maxlength="500" required placeholder="What is your team trying to achieve?"></textarea>
+    <button id="draft" class="primary" hidden>Open email draft →</button>
+    <p role="status">Review and send in your email app. HiveFlow does not save this draft.</p>
+    <p>Prefer webmail? Copy your message and email <a id="address" href="mailto:{{ email }}">{{ email }}</a>.</p>
+  </section>
+  {% endif %}
+</main>
+<footer>HiveFlow {% include 'components/client_links.html' %}</footer>
+</body>
+</html>

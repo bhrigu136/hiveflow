@@ -12,7 +12,7 @@
 <body>
 <header>
   <a class="brand" href="{{ url_for('tasks.landing') }}"><img width="38" height="38" src="{{ url_for('static',filename='img/hiveflow-mark.svg') }}" alt="">HiveFlow</a>
-  {% if not demo_only %}<nav><a href="#features">Features</a><a href="{{ url_for('tasks.demo') }}">Live demo</a><a href="#faq">FAQ</a></nav>{% endif %}
+  {% if not demo_only %}<nav><a href="#features">Features</a><a href="{{ url_for('tasks.demo') }}">Live demo</a><a href="{{ url_for('tasks.clients', page='pricing') }}">Pricing</a><a href="{{ url_for('tasks.clients', page='contact') }}">Contact</a></nav>{% endif %}
   <div class="actions">
   {% if current_user.is_authenticated %}<a class="primary" href="{{ url_for('tasks.home') }}">My workspace</a>
   {% else %}<a href="{{ url_for('auth.login') }}">Sign in</a><a class="primary" href="{{ url_for('auth.register') }}">Get started <span>→</span></a>{% endif %}
@@ -33,6 +33,10 @@
       <noscript>Enable JavaScript to use the sample board.</noscript>
       <div class="workspace">
         <div class="row"><h2>Studio launch</h2><button class="primary" id="add">＋ Add task</button></div>
+        <div class="samples"><label for="sample">Sample project</label>
+          <select id="sample"><option>Studio launch</option><option>Client onboarding</option><option>Product release</option></select>
+          <small>Switching resets demo edits.</small>
+        </div>
         <form hidden><label for="title">New task</label><input id="title" maxlength="90" required autocomplete="off"><button class="primary">Add</button><button type="button" id="cancel">Cancel</button></form>
         <div class="switch">
           <button id="board" aria-pressed="true"><svg viewBox="0 0 16 16"><path d="M2 2v12M8 2v7m6-7v10"/></svg>Board</button>
@@ -62,6 +66,6 @@
   </section>
   {% endif %}
 </main>
-<footer>HiveFlow <a href="{{ url_for('auth.privacy') }}">Privacy</a><a href="{{ url_for('auth.terms') }}">Terms</a></footer>
+<footer>HiveFlow {% include 'components/client_links.html' %} <a href="{{ url_for('auth.privacy') }}">Privacy</a><a href="{{ url_for('auth.terms') }}">Terms</a></footer>
 </body>
 </html>

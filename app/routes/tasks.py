@@ -164,6 +164,13 @@ def demo():
     return render_template('landing.html', demo_only=True)
 
 
+@tasks_bp.get('/pricing', defaults={'page': 'pricing'})
+@tasks_bp.get('/contact', defaults={'page': 'contact'})
+@tasks_bp.get('/guide', defaults={'page': 'guide'})
+def clients(page):
+    return render_template('clients.html', page=page)
+
+
 @tasks_bp.route('/tasks')
 @login_required
 def view_tasks():

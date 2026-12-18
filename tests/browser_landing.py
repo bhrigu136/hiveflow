@@ -50,6 +50,26 @@ def test_landing_browser(app, tmp_path):
                 assert all(url == origin + '/static/img/hiveflow-mark.svg' for url in requests)
             page.goto(origin + '/demo')
             expect(page.locator('#lanes h4')).to_have_count(6)
+            for name, task in [('Client onboarding', 'Share the brief'),
+                               ('Product release', 'Verify final build')]:
+                page.select_option('#sample', label=name)
+                expect(page.locator('output')).to_have_text('2 of 6 completed')
+                page.locator('#notes').click()
+                page.locator('#convert').click()
+                expect(page.locator('h4').first).to_have_text(task)
+                page.locator('#lanes button').first.click()
+                page.locator('#lanes section').nth(1).locator('button').first.click()
+                expect(page.locator('output')).to_have_text('3 of 8 completed')
+            for width in (320, 1440):
+                page.set_viewport_size({'width': width, 'height': 950})
+                for path in ('guide', 'pricing', 'contact'):
+                    page.goto(origin + '/' + path)
+                    assert page.evaluate('document.documentElement.scrollWidth <= innerWidth')
+                    page.screenshot(path=Path(os.getenv('HIVEFLOW_PREVIEWS', tmp_path))
+                                    / f'{path}-{width}.png', full_page=True)
+                page.locator('#message').fill('   ')
+                page.locator('#draft').click()
+                assert page.locator('#message').evaluate('el => !el.validity.valid')
             assert not errors
             browser.close()
     finally:
