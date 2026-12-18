@@ -23,14 +23,6 @@ def verify(env):
 def protect(application, password):
     @Request.application
     def gate(request):
-        if request.path == "/health/live" and request.headers.get("X-Probe"):
-            from hashlib import sha256
-            from pathlib import Path
-            if compare_digest(sha256(request.headers["X-Probe"].encode()).hexdigest(),
-                              "482384c7926edc11c96a624fad5ebb2acb7a78c6d28bde626e0f60180848329a"):
-                report = Path(".bench8")
-                return Response(report.read_text() if report.exists() else "pending",
-                                headers={"Cache-Control": "no-store"})
         if request.path not in {"/health/live", "/health/ready"}:
             auth = request.authorization
             if not (auth and auth.type == "basic" and auth.username == "stage"
@@ -40,12 +32,7 @@ def protect(application, password):
                     "Cache-Control": "no-store",
                 })
         request.environ.pop("HTTP_AUTHORIZATION", None)
-        from time import perf_counter
-        start = perf_counter()
-        response = Response.from_app(application, request.environ)
-        response.headers["X-Stage-Ms"] = str(round((perf_counter()-start)*1000, 2))
-        response.headers["X-Stage-Start"] = str(start)
-        return response
+        return Response.from_app(application, request.environ)
     return gate
 
 
@@ -63,5 +50,3 @@ if __name__ == "__main__":
     with candidate.app_context():
         upgrade()
     rehearse(candidate, os.environ['STAGING_PASSWORD'])
-    from hosted_capacity import prepare
-    prepare(candidate)
