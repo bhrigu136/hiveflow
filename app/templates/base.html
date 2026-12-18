@@ -265,11 +265,14 @@
             {% with messages = get_flashed_messages(with_categories=true) %}
             {% if messages %}
             {% for category, message in messages %}
-            <div class="flash {{ category }}">{{ message }}</div>
+            <div class="flash {{ category }}" role="{{ 'alert' if category in ('danger', 'error') else 'status' }}">{{ message }}</div>
             {% endfor %}
             {% endif %}
             {% endwith %}
 
+            {% if setup is defined and current_user.is_authenticated %}
+                {% include 'components/getting_started.html' %}
+            {% endif %}
             <!-- Page Content -->
             {% block content %}{% endblock %}
 

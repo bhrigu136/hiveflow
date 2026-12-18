@@ -1,4 +1,8 @@
 /* Shared workspace navigation and keyboard access */
+html[data-theme="light"] .app-main .flash.success { color: #096044; }
+html[data-theme="light"] .app-main .flash.danger { color: #9c2033; }
+html[data-theme="light"] .app-main .flash.info { color: #214985; }
+html[data-theme="light"] .app-main .flash.warning { color: #764009; }
 body.has-sidebar :is(a, button, summary, input, select, textarea):focus-visible {
     outline: 2px solid var(--accent);
     outline-offset: 3px;

@@ -87,7 +87,7 @@ def join_org():
     org = Organization.query.filter_by(invite_code=invite_code).first()
 
     if not org:
-        flash('Invalid invite code.', 'danger')
+        flash('Invalid invite code. Check capitalization or ask your teammate for the code again.', 'danger')
         return redirect(url_for('orgs.list_orgs'))
 
     # Check if already a member

@@ -27,6 +27,7 @@ def test_workspace_browser(tmp_path, monkeypatch):
     app = create_app(config)
     with app.app_context():
         upgrade()
+        make_user("beginner")
         user = make_user("pilot")
         title = 'Review "Launch" & confirm the project timeline'
         make_task(user, title=title)
@@ -56,10 +57,51 @@ def test_workspace_browser(tmp_path, monkeypatch):
                     route.abort()
 
             page.route("**/*", intercept)
-            page.goto(origin + "/auth/login")
-            page.locator('input[name="email"]:visible').fill("pilot@example.com")
-            page.locator('input[name="password"]').fill("Passw0rd")
-            page.locator('form:has(input[name="password"]) button[type="submit"]').click()
+
+            def sign_in(name):
+                page.goto(origin + "/auth/login")
+                page.locator('input[name="email"]:visible').fill(name + "@example.com")
+                page.locator('input[name="password"]').fill("Passw0rd")
+                page.locator('form:has(input[name="password"]) button[type="submit"]').click()
+
+            page.set_viewport_size({"width": 360, "height": 800})
+            sign_in("beginner")
+            guide = page.locator(".start-guide")
+            expect(guide.get_by_text("Welcome to HiveFlow")).to_be_visible()
+            assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
+            page.screenshot(path=str(tmp_path / "welcome.png"))
+            guide.locator("[data-next]").click()
+            expect(guide.get_by_text("Create a plan")).to_be_visible()
+            guide.locator("[data-next]").click()
+            expect(guide.get_by_text("Join with a code")).to_be_visible()
+            guide.locator("[data-back]").click()
+            guide.locator("[data-skip]").click()
+            page.reload()
+            expect(guide.locator(".start-body")).to_be_hidden()
+            guide.locator("summary").click()
+            guide.get_by_text("Add a task", exact=True).click()
+            expect(page.locator("#new-task input[name=title]")).to_be_focused()
+            page.goto(origin + "/orgs/")
+            page.locator("input[name=invite_code]").fill("ALPHA")
+            page.locator(".join-card-form button").click()
+            page.locator(".team-invite summary").click()
+            page.evaluate("""Object.defineProperty(navigator, 'clipboard', {
+                configurable: true, value: {writeText: async text => {window.copied = text}}
+            })""")
+            page.locator("[data-copy-code]").click()
+            expect(page.locator(".team-invite [role=status]")).to_have_text("Invite code copied.")
+            assert page.evaluate("window.copied") == "ALPHA"
+            page.evaluate("Object.defineProperty(navigator, 'clipboard', {value: undefined})")
+            page.locator("[data-copy-invite]").click()
+            expect(page.locator(".team-invite textarea")).to_have_value(
+                "Join Alpha on HiveFlow. Sign in, open Teams and paste this code under Join an existing team.\nALPHA"
+            )
+            page.screenshot(path=str(tmp_path / "invite.png"))
+            page.goto(origin + "/tasks")
+            expect(guide.locator(".start-count")).to_have_text("1 of 3")
+            page.context.clear_cookies()
+            sign_in("pilot")
+            expect(guide.locator(".start-count")).to_have_text("2 of 3")
             for width in (320, 390, 768, 1024, 1440):
                 page.set_viewport_size({"width": width, "height": 740})
                 page.emulate_media(color_scheme="dark" if width in (320, 768) else "light")

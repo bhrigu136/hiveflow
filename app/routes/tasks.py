@@ -68,6 +68,18 @@ def _task_stats(tasks):
     }
 
 
+def _setup_progress():
+    """Check real account activity independently of the current date and filters."""
+    from app.tracker_models import GrowthPlan
+
+    uid = current_user.id
+    return db.session.query(
+        db.session.query(Task.id).filter_by(user_id=uid, project_id=None).exists().label("personal"),
+        db.session.query(GrowthPlan.id).filter_by(user_id=uid, is_active=True).exists().label("plan"),
+        db.session.query(OrgMember.id).filter_by(user_id=uid).exists().label("team"),
+    ).one()
+
+
 @tasks_bp.route('/home')
 @login_required
 def home():
@@ -129,6 +141,7 @@ def home():
 
     return render_template(
         'home.html',
+        setup=_setup_progress(),
         today=today,
         greeting=greeting,
         today_tasks=today_tasks[:6],
@@ -204,6 +217,7 @@ def view_tasks():
 
     return render_template(
         'tasks.html',
+        setup=_setup_progress(),
         tasks=tasks,
         status_filter=status_filter,
         priority_filter=priority_filter,
