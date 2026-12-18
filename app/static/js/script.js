@@ -114,7 +114,7 @@ document.addEventListener('submit', function (e) {
     showConfirm(form.dataset.confirm, () => {
         form.dataset.confirmed = 'true';
         form.submit();
-    });
+    }, {okText: form.dataset.confirmLabel});
 });
 
 // Premium submit feedback — swap the clicked submit button for a spinner.

@@ -116,6 +116,14 @@ def test_release_and_probes(engine, migration_app):
     response = client.get("/health/ready", headers={"X-Request-ID": "test-id"})
     assert response.status_code == 200
     assert response.headers["X-Request-ID"] == "test-id"
+    assert response.headers["Cache-Control"] == "no-store"
+    db.session.remove()
+    with engine.begin() as conn:
+        conn.execute(sa.text("ALTER TABLE calendar_delivery RENAME TO paused_delivery"))
+    response = client.get("/health/ready")
+    assert response.status_code == 503
+    assert response.json == {"status": "unavailable"}
+    assert client.get("/health/live").status_code == 200
 
 
 def test_release_fails_closed_on_unexpected_revision(engine):

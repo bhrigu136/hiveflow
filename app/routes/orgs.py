@@ -50,7 +50,7 @@ def create_org():
             return redirect(url_for('orgs.create_org'))
 
         slug = generate_slug(name)
-        invite_code = secrets.token_urlsafe(6)
+        invite_code = secrets.token_urlsafe(12)
 
         new_org = Organization(
             name=name,
@@ -84,7 +84,7 @@ def join_org():
         flash('Invite code is required.', 'danger')
         return redirect(url_for('orgs.list_orgs'))
 
-    org = Organization.query.filter_by(invite_code=invite_code).first()
+    org = Organization.query.filter_by(invite_code=invite_code).with_for_update().first()
 
     if not org:
         flash('Invalid invite code. Check capitalization or ask your teammate for the code again.', 'danger')
@@ -126,6 +126,18 @@ def join_org():
 
     flash(f'Successfully joined {org.name}!', 'success')
     return redirect(url_for('orgs.dashboard', slug=org.slug))
+
+@orgs_bp.post('/<slug>/rotate-invite')
+@login_required
+@require_org_admin(by_slug(), redirect_flash(
+    'orgs.list_orgs', 'Only team admins can replace invite codes.'))
+def rotate_invite(slug):
+    org = g.authz_obj
+    org.invite_code = secrets.token_urlsafe(12)
+    db.session.commit()
+    flash("Invite code replaced. The old code no longer works.", "success")
+    return redirect(url_for("orgs.dashboard", slug=slug))
+
 
 @orgs_bp.route('/<slug>')
 @login_required

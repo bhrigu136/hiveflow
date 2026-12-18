@@ -49,6 +49,7 @@ def test_attachment_receipt_and_permissions(app, team, monkeypatch):
     monkeypatch.setenv("SUPABASE_URL", "https://storage.example.org")
     monkeypatch.setenv("SUPABASE_KEY", "secret-test")
     signing = Mock()
+    signing.return_value.status_code = 200
     signing.return_value.json.return_value = {"url": "/object/upload/sign/test"}
     monkeypatch.setattr("app.routes.files.requests.post", signing)
     head = Mock(status_code=200, headers={"Content-Length": "7", "Content-Type": "text/plain"})
@@ -60,13 +61,18 @@ def test_attachment_receipt_and_permissions(app, team, monkeypatch):
     scope = {"project_id": team["project_a"], "discussion_id": str(team["discussion_a"])}
     data = dict(**scope, filename="notes.txt", file_size=6, mime_type="text/plain")
     for invalid in [{"file_size": 0}, {"file_size": 10485761}, {"file_size": True},
-                    {"filename": "x.html"}, {"mime_type": "image/svg+xml"}, {"project_id": "0"}]:
+                    {"filename": "x.html"}, {"mime_type": "image/svg+xml"}, {"project_id": "0"},
+                    {"filename": "folder/note.txt"}, {"filename": "x\u202etxt.exe"},
+                    {"filename": "launch.lnk"}, {"mime_type": "application/xml"}]:
         assert owner.post(sign, json={**data, **invalid}).status_code == 400
     assert member.post(sign, json=dict(filename="x", file_size=5,
                                        task_id=team["personal_a"])).status_code == 403
     assert owner.post(sign, json=dict(filename="x", file_size=5, task_id=team["personal_a"],
                                       project_id=team["project_a"])).status_code == 403
     signing.assert_not_called()
+    signing.return_value.status_code = 307
+    assert owner.post(sign, json=data).status_code == 502
+    signing.return_value.status_code = 200
     grant = owner.post(sign, json=data).json
     body = dict(**scope, receipt=grant["receipt"])
     assert owner.post(register, json=scope).status_code == 400
@@ -159,3 +165,101 @@ def test_oauth_state_is_consumed_before_exchange(app, team, monkeypatch):
     client.get("/google/callback?state=wrong")
     client.get("/google/callback?state=issued")
     flow.assert_not_called()
+
+def test_invite_replacement_requires_admin(app, team):
+    from app.models import Organization
+    url = "/orgs/org-a/rotate-invite"
+    for account in ("member_a", "outsider"):
+        denied = login(app.test_client(), account)
+        assert denied.post(url).status_code in (302, 403)
+        with app.app_context():
+            assert db.session.get(Organization, team["org_a"]).invite_code == "ORGA"
+    admin = login(app.test_client(), "admin_a")
+    assert admin.post(url).status_code == 302
+    with app.app_context():
+        code = db.session.get(Organization, team["org_a"]).invite_code
+        assert code != "ORGA"
+    newcomer = login(app.test_client(), "nobody")
+    assert newcomer.post("/orgs/join", data={"invite_code": "ORGA"}).location == "/orgs/"
+    assert newcomer.post("/orgs/join", data={"invite_code": code}).location == "/orgs/org-a"
+
+
+def test_recovery_email_requires_password_and_proof(app, monkeypatch):
+    from app.models import User
+    from app.security_utils import SESSION_KEY
+    from tests.factories import make_user
+    import re
+
+    with app.app_context():
+        make_user("pilot")
+        db.session.commit()
+    send = Mock(return_value="sent")
+    monkeypatch.setattr("app.routes.auth.send_via_brevo", send)
+    primary = login(app.test_client(), "pilot")
+    other = login(app.test_client(), "pilot")
+    with primary.session_transaction() as state:
+        original = state[SESSION_KEY]
+    address = "new@example.com"
+    primary.post("/auth/profile_update", data={"email": address})
+    url = "/auth/change-email"
+    form = dict(action="send", address=address, password="bad")
+    primary.post(url, data=form)
+    send.assert_not_called()
+    form["password"] = "Passw0rd"
+    primary.post(url, data=form)
+    assert send.call_args.args[0] == address
+    code = re.search(r"[0-9]{8}", send.call_args.args[2]).group()
+    primary.post(url, data=dict(action="confirm", code="wrong"))
+    with app.app_context():
+        assert User.query.one().email == "pilot@example.com"
+    primary.post(url, data=dict(action="confirm", code=code))
+    with primary.session_transaction() as state:
+        assert state[SESSION_KEY] != original
+        assert "email_change" not in state
+    with app.app_context():
+        assert User.query.one().email == address
+        assert LoginSession.query.filter_by(session_token=original).first() is None
+    assert primary.get("/auth/profile").status_code == 200
+    assert other.get("/auth/profile").status_code == 302
+
+
+def test_failed_or_expired_email_change(app, team, monkeypatch):
+    from app.models import User
+    client = login(app.test_client(), "admin_a")
+    send = Mock(return_value="failed")
+    monkeypatch.setattr("app.routes.auth.send_via_brevo", send)
+    url = "/auth/change-email"
+    form = dict(action="send", address="new@example.com", password="Passw0rd")
+    client.post(url, data=form)
+    with client.session_transaction() as state:
+        assert "email_change" not in state
+    send.return_value = "sent"
+    client.post(url, data=form)
+    with client.session_transaction() as state:
+        address, proof, _ = state["email_change"]
+        state["email_change"] = [address, proof, 0]
+    client.post(url, data=dict(action="confirm", code="00000000"))
+    with client.session_transaction() as state:
+        assert "email_change" not in state
+    with app.app_context():
+        assert db.session.get(User, team["admin_a"]).email == "admin_a@example.com"
+
+
+def test_failed_profile_storage_keeps_picture(app, team, monkeypatch):
+    from app.models import User
+    from io import BytesIO
+
+    monkeypatch.setenv("SUPABASE_URL", "https://storage.example.org")
+    upload = Mock(return_value=None)
+    monkeypatch.setattr("app.routes.auth._upload_to_supabase", upload)
+    client = login(app.test_client(), "admin_a")
+    with app.app_context():
+        user = db.session.get(User, team["admin_a"])
+        user.profile_picture = "previous.png"
+        db.session.commit()
+    for name in ("wrong.jpg", "new.png"):
+        client.post("/auth/profile_update", data={
+            "profile_picture": (BytesIO(b"\x89PNG\r\n\x1a\nsynthetic"), name)})
+    upload.assert_called_once()
+    with app.app_context():
+        assert db.session.get(User, team["admin_a"]).profile_picture == "previous.png"

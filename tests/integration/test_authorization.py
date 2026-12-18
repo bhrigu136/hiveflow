@@ -108,7 +108,7 @@ class TestFileAttachmentIDOR:
         before = self._count(app)
         monkeypatch.setenv("SUPABASE_URL", "https://storage.example.com")
         monkeypatch.setenv("SUPABASE_KEY", "test")
-        signed = Mock()
+        signed = Mock(status_code=200)
         signed.json.return_value = {"url": "/object/upload/sign/test"}
         monkeypatch.setattr("app.routes.files.requests.post", Mock(return_value=signed))
         head = Mock(status_code=200, headers={"Content-Length": "5", "Content-Type": "image/png"})

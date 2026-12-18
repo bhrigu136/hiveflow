@@ -80,3 +80,35 @@ def test_device_revocation_is_scoped_and_immediate(app):
     assert outside.get("/auth/profile").status_code == 200
     with app.app_context():
         assert db.session.get(LoginSession, device_id).revoked
+
+
+@pytest.mark.security
+def test_device_rotation_and_receipt_on_migrated_schema(migration_app, monkeypatch):
+    from unittest.mock import Mock
+    from tests.factories import make_task
+
+    with migration_app.app_context():
+        upgrade()
+        task_id = make_task(make_user("owner")).id
+        db.session.commit()
+    client = login(migration_app.test_client(), "owner")
+    other = login(migration_app.test_client(), "owner")
+    with client.session_transaction() as state:
+        previous = state["login_session_token"]
+    client.post("/auth/profile_update", data={
+        "current_password": "Passw0rd", "new_password": "Changed123", "confirm_password": "Changed123"})
+    with client.session_transaction() as state:
+        assert state["login_session_token"] != previous
+    assert other.get("/auth/profile").status_code == 302
+    monkeypatch.setenv("SUPABASE_URL", "https://storage.example.org")
+    monkeypatch.setenv("SUPABASE_KEY", "synthetic")
+    signed = Mock(status_code=200)
+    signed.json.return_value = {"url": "/object/upload/sign/test"}
+    monkeypatch.setattr("app.routes.files.requests.post", Mock(return_value=signed))
+    head = Mock(status_code=200, headers={"Content-Length": "6", "Content-Type": "text/plain"})
+    monkeypatch.setattr("app.routes.files.requests.head", Mock(return_value=head))
+    grant = client.post("/api/files/sign-upload", json={
+        "task_id": task_id, "filename": "notes.txt", "file_size": 6, "mime_type": "text/plain"})
+    data = dict(task_id=task_id, receipt=grant.json["receipt"])
+    assert client.post("/api/files/register", json=data).status_code == 200
+    assert client.post("/api/files/register", json=data).status_code == 409

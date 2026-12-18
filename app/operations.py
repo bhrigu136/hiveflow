@@ -20,6 +20,14 @@ class TimedPool(sa.pool.QueuePool):
                 g.pool_ms = g.get("pool_ms", 0) + (time.monotonic() - start) * 1000
 
 
+def _check_schema(connection):
+    # Resolve the same critical columns for readiness and release, without reading rows.
+    connection.execute(sa.text(
+        "SELECT n.id, n.lease, n.available, a.item, c.id FROM notes_job n "
+        "CROSS JOIN action_conversion a CROSS JOIN calendar_delivery c LIMIT 0"
+    ))
+
+
 def release():
     with db.engine.begin() as conn:
         if conn.dialect.name == "postgresql":
@@ -32,9 +40,7 @@ def release():
             command.upgrade(config, HEAD)
         elif revision != HEAD:
             raise RuntimeError("Unexpected schema. Run the reviewed migration plan first.")
-        conn.execute(sa.text("SELECT id, lease, available FROM notes_job LIMIT 0"))
-        conn.execute(sa.text("SELECT item FROM action_conversion LIMIT 0"))
-        conn.execute(sa.text("SELECT id FROM calendar_delivery LIMIT 0"))
+        _check_schema(conn)
 
 
 def register_operations(app):
@@ -47,7 +53,7 @@ def register_operations(app):
         try:
             revision = db.session.scalar(sa.text("SELECT version_num FROM alembic_version"))
             if revision == HEAD:
-                db.session.execute(sa.text("SELECT id FROM notes_job LIMIT 0"))
+                _check_schema(db.session)
                 return {"status": "ready"}
         except sa.exc.SQLAlchemyError:
             db.session.rollback()
@@ -59,7 +65,9 @@ def register_operations(app):
 
     @app.after_request
     def report(response):
-        response.headers["X-Request-ID"] = g.request_id
+        response.headers["X-Request-ID"] = g.get("request_id", "-")
+        if request.endpoint in ("live", "ready"):
+            response.headers["Cache-Control"] = "no-store"
         elapsed = round(1000 * (time.monotonic() - g.get("started", time.monotonic())), 2)
         if not app.testing and request.endpoint != "static":
             log = app.logger.error if response.status_code >= 500 else app.logger.info

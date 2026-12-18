@@ -5,6 +5,8 @@ to exercise the task editor without contacting third-party services.
 """
 
 import os
+import re
+from unittest.mock import Mock
 from pathlib import Path
 from threading import Thread
 
@@ -24,6 +26,8 @@ def test_workspace_browser(tmp_path, monkeypatch):
     config.WTF_CSRF_ENABLED = True
     config.PUSHER_KEY = ""
     monkeypatch.setattr(extensions, "get_pusher", lambda: None)
+    mail = Mock(return_value="sent")
+    monkeypatch.setattr("app.routes.auth.send_via_brevo", mail)
     app = create_app(config)
     with app.app_context():
         upgrade()
@@ -140,6 +144,23 @@ def test_workspace_browser(tmp_path, monkeypatch):
                 expect(page.locator(".task-title").filter(has_text="Approve launch")).to_be_visible()
             page.goto(origin + "/tasks?date=all&q=missing")
             expect(page.get_by_text("Clear filters")).to_be_visible()
+            page.set_viewport_size({"width": 390, "height": 820})
+            page.goto(origin + "/orgs/alpha")
+            page.locator(".team-invite summary").click()
+            page.get_by_role("button", name="Replace invite code").click()
+            expect(page.locator("#confirmOk")).to_have_text("Replace code")
+            page.locator("#confirmOk").click()
+            expect(page.locator(".invite-chip-code")).not_to_have_text("ALPHA")
+            page.goto(origin + "/auth/profile#change-email")
+            form = page.locator("#change-email")
+            form.locator("[name=address]").fill("updated@example.invalid")
+            form.locator("[name=password]").fill("Passw0rd")
+            form.locator("[value=send]").click()
+            expect(form.locator("[name=code]")).to_be_visible()
+            code = re.search(r"[0-9]{8}", mail.call_args.args[2]).group()
+            form.locator("[name=code]").fill(code)
+            form.locator("[value=confirm]").click()
+            expect(page.locator("#profile_email")).to_have_value("updated@example.invalid")
             browser.close()
     finally:
         server.shutdown()

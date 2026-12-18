@@ -1,5 +1,7 @@
 """Direct uploads with a signed receipt binding each object to its intended scope."""
 import os
+import re
+import unicodedata
 import secrets
 from urllib.parse import urlsplit
 
@@ -16,7 +18,8 @@ from app.models import Discussion, Document, FileAttachment, Project, Task
 files_bp = Blueprint("files", __name__)
 MAX_BYTES = 10 * 1024 * 1024
 SCOPES = ("project_id", "task_id", "discussion_id", "document_id")
-BLOCKED = {"html", "htm", "xhtml", "svg", "svgz", "js", "mjs", "php", "exe", "bat", "cmd", "ps1"}
+BLOCKED = {"html", "htm", "xhtml", "svg", "svgz", "js", "mjs", "php", "exe", "bat", "cmd", "ps1",
+           "hta", "msi", "com", "scr", "vbs", "jar", "lnk", "wsf", "xml", "xsl", "xht", "shtml"}
 
 
 def _scope(data):
@@ -78,14 +81,20 @@ def sign_upload():
     mime = data.get("mime_type") or "application/octet-stream"
     if not isinstance(name, str) or not 0 < len(name) <= 255 or not secure_filename(name):
         return jsonify(error="Invalid filename"), 400
+    if (any(unicodedata.category(c) in {"Cc", "Cf"} for c in name)
+            or "/" in name or "\\" in name or name != name.strip(" .")):
+        return jsonify(error="Choose a plain filename without paths or hidden characters."), 400
     if type(size) is not int or not 0 < size <= MAX_BYTES:
         return jsonify(error="Choose a non-empty file up to 10 MB."), 400
     if not isinstance(mime, str) or len(mime) > 100:
         abort(400)
     mime = mime.split(";")[0].strip().lower()
     suffix = secure_filename(name).rsplit(".", 1)[-1].lower()
+    if not re.fullmatch(r"[a-z0-9.+_-]+/[a-z0-9.+_-]+", mime) or mime.endswith("+xml"):
+        return jsonify(error="Unsupported file type"), 400
     if suffix in BLOCKED or mime in {"text/html", "image/svg+xml", "application/javascript",
-                                     "text/javascript", "application/xhtml+xml"}:
+                                     "text/javascript", "text/xml", "application/xml", "application/x-msdownload",
+                                     "application/x-javascript", "application/x-sh"}:
         return jsonify(error="Unsupported file type"), 400
     url, key, bucket = _settings()
     path = f"uploads/{current_user.id}/{secrets.token_hex(24)}"
@@ -95,6 +104,8 @@ def sign_upload():
             headers={"apikey": key, "Authorization": f"Bearer {key}"},
             json={}, timeout=10, allow_redirects=False,
         )
+        if response.status_code not in (200, 201):
+            raise ValueError()
         response.raise_for_status()
         upload = response.json()["url"]
         if upload.startswith("/"):
@@ -136,6 +147,10 @@ def register_file():
             return jsonify(error="Stored file does not match the upload"), 400
     except requests.RequestException:
         return jsonify(error="Could not verify upload"), 502
+    # Serialize registrations of this receipt across PostgreSQL workers.
+    if db.session.get_bind().dialect.name == "postgresql":
+        lock_id = int(grant["path"][-15:], 16)
+        db.session.execute(db.text("SELECT pg_advisory_xact_lock(:key)"), {"key": lock_id})
     if FileAttachment.query.filter_by(file_url=public_url).first():
         return jsonify(error="Already registered"), 409
     attachment = FileAttachment(filename=grant["filename"], file_url=public_url,

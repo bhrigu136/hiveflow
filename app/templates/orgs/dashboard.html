@@ -27,6 +27,13 @@
             <textarea hidden readonly aria-label="Invitation text">Join {{ org.name }} on HiveFlow. Sign in, open Teams and paste this code under Join an existing team.
 {{ org.invite_code }}</textarea>
             <p role="status"></p>
+            {% if membership.role == 'Admin' %}
+            <form method="post" action="{{ url_for('orgs.rotate_invite', slug=org.slug) }}"
+                  data-confirm-label="Replace code" data-confirm="Replace this invite code? The old code will stop working immediately.">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                <button class="ui-btn ui-btn--secondary" type="submit">Replace invite code</button>
+            </form>
+            {% endif %}
         </details>
         <script defer src="{{ url_for('static', filename='js/getting_started.js') }}"></script>
         <div class="org-head-actions">

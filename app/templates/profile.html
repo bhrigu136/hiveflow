@@ -116,10 +116,10 @@
 
                         <!-- Email -->
                         <div class="form-group form-group-mb0">
-                            <label for="profile_email">Email Address</label>
+                            <label for="profile_email">Email Address</label> <a href="#change-email">Change email</a>
                             <div class="premium-form-input-wrapper">
                                 <span class="premium-form-icon"><i data-lucide="mail"></i></span>
-                                <input type="email" id="profile_email" name="email" value="{{ current_user.email if current_user.email else '' }}" placeholder="Enter your email address" required class="premium-form-input">
+                                <input type="email" id="profile_email" readonly value="{{ current_user.email if current_user.email else '' }}" placeholder="No email address" class="premium-form-input">
                             </div>
                         </div>
                     </div>
@@ -287,7 +287,7 @@
                             <div>
                                 <div class="premium-form-input-wrapper">
                                     <span class="premium-form-icon"><i data-lucide="shield"></i></span>
-                                    <input type="password" id="profile_new_password" name="new_password" placeholder="New password" minlength="6" class="premium-form-input premium-form-input-pass">
+                                    <input type="password" id="profile_new_password" name="new_password" placeholder="New password" minlength="8" class="premium-form-input premium-form-input-pass">
                                     <button type="button" class="password-toggle-btn" onclick="togglePasswordVisibility('profile_new_password', this)">
                                         <i data-lucide="eye"></i>
                                     </button>
@@ -315,6 +315,23 @@
                     <i data-lucide="save"></i>
                 </button>
             </div>
+        </form>
+        <form id="change-email" class="ui-card" style="margin-top:24px;scroll-margin-top:80px"
+              action="{{ url_for('auth.change_email') }}" method="post">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+            <h3>Change email</h3>
+            {% if session.get('email_change') %}
+            <p>Check {{ session.email_change[0] }} for an eight-digit code. Confirm within 10 minutes.</p>
+            <label>Confirmation code<input class="ui-input" name="code" autocomplete="one-time-code"
+                   inputmode="numeric" pattern="[0-9]{8}" required></label>
+            <button class="ui-btn ui-btn--primary" name="action" value="confirm">Confirm change</button>
+            <button class="ui-btn ui-btn--secondary" name="action" value="cancel" formnovalidate>Cancel</button>
+            {% else %}
+            <p>Your current email stays active until you confirm. Changing it signs out other devices.</p>
+            <label>New email<input class="ui-input" type="email" name="address" maxlength="120" required></label>
+            <label>Current password<input class="ui-input" type="password" name="password" autocomplete="current-password" required></label>
+            <button class="ui-btn ui-btn--primary" name="action" value="send">Send confirmation code</button>
+            {% endif %}
         </form>
         
     </div>
