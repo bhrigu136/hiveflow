@@ -77,6 +77,17 @@ footer,.samples { display:flex;flex-wrap:wrap;align-items:center }
 .client section>a { margin-top:auto }
 .client a:not(.primary) { color:#542ac0 }
 .client a:hover { text-decoration:underline }
+.stories { padding-bottom:24px }
+.stories .assignment { border-left:3px solid #7956ed;padding-left:14px;color:#31216b;font-weight:600 }
+.stories small { display:block;margin-top:26px;color:#55516e }
+.stories+.scene { padding-top:1px }
+#pilot>.primary { width:fit-content;margin:auto }
+#pilot>h2 { font-size:clamp(32px,4vw,54px);margin-top:12px }
+#pilot h3 { margin-top:8px }
+@media(max-width:960px){
+  header nav { gap:12px;font-size:13px }
+  .stories .grid,#pilot .grid { grid-template-columns:1fr }
+}
 .client aside { margin-top:24px;background:#f4f0ff }
 .client .plans { grid-template-columns:repeat(2,1fr);max-width:820px;margin:auto }
 .letter { max-width:590px;margin:auto;overflow-wrap:anywhere }

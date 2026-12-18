@@ -70,6 +70,30 @@ def test_landing_browser(app, tmp_path):
                 page.locator('#message').fill('   ')
                 page.locator('#draft').click()
                 assert page.locator('#message').evaluate('el => !el.validity.valid')
+            from scripts.export_pitch import render_pitch
+
+            pitch = tmp_path / 'pitch.html'
+            pitch.write_text(render_pitch(), encoding='utf-8')
+            for offline in (False, True):
+                if offline:
+                    page.route(pitch.as_uri(), lambda route: route.continue_())
+                page.context.set_offline(offline)
+                page.goto(pitch.as_uri() if offline else origin + '/examples')
+                for width in (320, 820, 1440):
+                    page.set_viewport_size({'width': width, 'height': 940})
+                    assert page.evaluate('document.documentElement.scrollWidth <= innerWidth')
+                if offline:
+                    page.screenshot(path=Path(os.getenv('HIVEFLOW_PREVIEWS', tmp_path))
+                                    / 'pitch.png')
+                for index, task in enumerate(('Share the brief', 'Check mobile layout',
+                                              'Verify final build')):
+                    page.locator('[data-scenario]').nth(index).click()
+                    expect(page.locator('#convert')).to_be_visible()
+                    page.locator('#convert').click()
+                    expect(page.locator('h4').first).to_have_text(task)
+                    expect(page.locator('output')).to_have_text('2 of 8 completed')
+                page.locator('header a[href="#pilot"]').click()
+                expect(page.locator('#pilot')).to_be_in_viewport()
             assert not errors
             browser.close()
     finally:

@@ -164,6 +164,11 @@ def demo():
     return render_template('landing.html', demo_only=True)
 
 
+@tasks_bp.get('/examples')
+def examples():
+    return render_template('landing.html', demo_only=True, pitch=True)
+
+
 @tasks_bp.get('/pricing', defaults={'page': 'pricing'})
 @tasks_bp.get('/contact', defaults={'page': 'contact'})
 @tasks_bp.get('/guide', defaults={'page': 'guide'})

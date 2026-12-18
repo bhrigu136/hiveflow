@@ -76,6 +76,14 @@
     }
   ];
   sample.onchange = reset;
+  document.querySelectorAll('[data-scenario]').forEach(link => {
+    link.onclick = () => {
+      sample.selectedIndex = Number(link.dataset.scenario);
+      reset();
+      showNotes(true);
+      get('[role=status]').textContent = 'Create the two sample tasks, then start one on the board.';
+    };
+  });
   function reset() {
     const scenario = scenarios[sample.selectedIndex];
     get('h2').textContent = sample.value;

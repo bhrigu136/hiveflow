@@ -3,22 +3,28 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>HiveFlow · {{ 'Interactive demo' if demo_only else 'Meeting notes and project boards for teams' }}</title>
+  <title>HiveFlow · {{ 'Project examples' if pitch else 'Interactive demo' if demo_only else 'Meeting notes and project boards for teams' }}</title>
   <meta name="description" content="Organize projects, turn meeting notes into tasks and track progress together in HiveFlow. Explore the interactive sample board.">
+  {% if offline %}
+  <style>{{ styles|safe }}</style>
+  {% else %}
   <link rel="icon" href="{{ url_for('static',filename='img/hiveflow-mark.svg') }}">
   <link rel="stylesheet" href="{{ url_for('static',filename='css/landing.css') }}">
   <script defer src="{{ url_for('static',filename='js/demo.js') }}"></script>
+  {% endif %}
 </head>
 <body>
 <header>
   <a class="brand" href="{{ url_for('tasks.landing') }}"><img width="38" height="38" src="{{ url_for('static',filename='img/hiveflow-mark.svg') }}" alt="">HiveFlow</a>
-  {% if not demo_only %}<nav><a href="#features">Features</a><a href="{{ url_for('tasks.demo') }}">Live demo</a><a href="{{ url_for('tasks.clients', page='pricing') }}">Pricing</a><a href="{{ url_for('tasks.clients', page='contact') }}">Contact</a></nav>{% endif %}
+  {% if not demo_only %}<nav><a href="{{ url_for('tasks.examples') }}">Examples</a><a href="{{ url_for('tasks.demo') }}">Live demo</a><a href="{{ url_for('tasks.clients', page='pricing') }}">Pricing</a><a href="{{ url_for('tasks.clients', page='contact') }}">Contact</a></nav>{% endif %}
   <div class="actions">
-  {% if current_user.is_authenticated %}<a class="primary" href="{{ url_for('tasks.home') }}">My workspace</a>
+  {% if pitch %}<a class="primary" href="#pilot">Plan a pilot</a>
+  {% elif current_user.is_authenticated %}<a class="primary" href="{{ url_for('tasks.home') }}">My workspace</a>
   {% else %}<a href="{{ url_for('auth.login') }}">Sign in</a><a class="primary" href="{{ url_for('auth.register') }}">Get started <span>→</span></a>{% endif %}
   </div>
 </header>
 <main>
+  {% if pitch %}{% include 'components/examples.html' %}{% endif %}
   <div class="scene">
     {% if not demo_only %}
     <section class="hero">
@@ -27,7 +33,7 @@
       <div class="actions"><a class="primary" href="{{ url_for('auth.register') }}">Create an account <span>→</span></a>
       <a class="secondary" href="#demo"><svg width="17" height="17" viewBox="0 0 18 18" aria-hidden="true"><path d="M4 2L15 9L4 16Z" fill="currentColor" stroke="currentColor" stroke-linejoin="round"/></svg>Try live demo</a></div>
     </section>
-    {% else %}<h1 class="small">Explore <em>HiveFlow</em></h1>{% endif %}
+    {% elif not pitch %}<h1 class="small">Explore <em>HiveFlow</em></h1>{% endif %}
     <section id="demo" tabindex="-1" aria-label="Interactive demo">
       <div class="bar"><strong>Interactive demo</strong><span>Sample data · Resets on refresh</span><button id="reset">↺ Reset</button></div>
       <noscript>Enable JavaScript to use the sample board.</noscript>
@@ -65,7 +71,26 @@
     <details><summary>How do I save my own projects?</summary><p><a href="{{ url_for('auth.register') }}">Create an account</a> and start a project in your workspace. Demo tasks stay separate.</p></details>
   </section>
   {% endif %}
+  {% if pitch %}
+  <section class="client" id="pilot">
+    <b>Proposed pilot · One workflow</b>
+    <h2>Bring one recurring meeting.</h2>
+    <p>In a 20-minute call, show us where follow-up gets lost. Use fictional names and examples. We’ll map the handoff together and agree on a test before discussing a quote.</p>
+    <div class="grid">
+      <section><b>Day 1</b><h3>Choose the handoff</h3><p>Pick one decision and two follow-ups. Record who should own them and what counts as done.</p></section>
+      <section><b>Days 2–6</b><h3>Rehearse it</h3><p>Walk through a sample board with a teammate. Check whether each action has a clear owner and status.</p></section>
+      <section><b>Day 7</b><h3>Review the fit</h3><p>Can both people find the next step without searching the chat? Compare notes and decide whether to continue.</p></section>
+    </div>
+    <p>One guided walkthrough and a review. No live data, migration or integrations. Agree on terms before the pilot begins.</p>
+    <a class="primary" href="{{ 'mailto:tamanna900620@gmail.com?subject=HiveFlow%20pilot%20discussion' if offline else url_for('tasks.clients',page='contact') }}">Discuss a pilot →</a>
+    {% if offline %}<p>tamanna900620@gmail.com</p>{% endif %}
+  </section>
+  {% endif %}
 </main>
+{% if offline %}
+<script>{{ script|safe }}</script>
+{% else %}
 <footer>HiveFlow {% include 'components/client_links.html' %} <a href="{{ url_for('auth.privacy') }}">Privacy</a><a href="{{ url_for('auth.terms') }}">Terms</a></footer>
+{% endif %}
 </body>
 </html>
