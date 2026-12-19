@@ -633,3 +633,10 @@ class ActionConversion(db.Model):
     meeting_id = db.Column(db.Integer, db.ForeignKey("meeting.id", ondelete="CASCADE"), primary_key=True)
     item = db.Column(db.String(64), primary_key=True)
     task_id = db.Column(db.Integer, nullable=False)
+
+
+class PrivateAttachment(db.Model):
+    token = db.Column(db.String(48), primary_key=True)
+    attachment_id = db.Column(db.Integer, db.ForeignKey("file_attachment.id", ondelete="CASCADE"),
+                              unique=True, nullable=False)
+    payload = db.Column(db.LargeBinary, nullable=False)

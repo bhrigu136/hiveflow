@@ -46,14 +46,6 @@ def test_channel_membership_and_removal(app, team, monkeypatch):
 
 
 def test_attachment_receipt_and_permissions(app, team, monkeypatch):
-    monkeypatch.setenv("SUPABASE_URL", "https://storage.example.org")
-    monkeypatch.setenv("SUPABASE_KEY", "secret-test")
-    signing = Mock()
-    signing.return_value.status_code = 200
-    signing.return_value.json.return_value = {"url": "/object/upload/sign/test"}
-    monkeypatch.setattr("app.routes.files.requests.post", signing)
-    head = Mock(status_code=200, headers={"Content-Length": "7", "Content-Type": "text/plain"})
-    monkeypatch.setattr("app.routes.files.requests.head", Mock(return_value=head))
     owner = login(app.test_client(), "admin_a")
     member = login(app.test_client(), "member_a")
     sign = "/api/files/sign-upload"
@@ -69,25 +61,39 @@ def test_attachment_receipt_and_permissions(app, team, monkeypatch):
                                        task_id=team["personal_a"])).status_code == 403
     assert owner.post(sign, json=dict(filename="x", file_size=5, task_id=team["personal_a"],
                                       project_id=team["project_a"])).status_code == 403
-    signing.assert_not_called()
-    signing.return_value.status_code = 307
-    assert owner.post(sign, json=data).status_code == 502
-    signing.return_value.status_code = 200
     grant = owner.post(sign, json=data).json
-    body = dict(**scope, receipt=grant["receipt"])
+    assert "upload_url" not in grant
+    headers = {"X-Upload-Receipt": grant["receipt"]}
+    upload = dict(headers=headers, content_type="text/plain", data=b"secret")
     assert owner.post(register, json=scope).status_code == 400
-    assert member.post(register, json=body).status_code == 403
-    assert owner.post(register, json=dict(project_id=team["project_a"],
-                                          receipt=body["receipt"])).status_code == 403
-    assert owner.post(register, json=body).status_code == 400
-    head.headers["Content-Length"] = "6"
-    head.status_code = 302
-    assert owner.post(register, json=body).status_code == 400
-    head.status_code = 200
-    assert owner.post(register, json=body).json["success"]
-    assert owner.post(register, json=body).status_code == 409
+    assert member.post(register, **upload).status_code == 403
+    assert owner.post(register, headers={"X-Upload-Receipt": "invalid"}).status_code == 403
+    assert owner.post(register, **dict(upload, data=b"short")).status_code == 400
+    assert owner.post(register, **dict(upload, content_type="image/png")).status_code == 400
+    response = owner.post(register, **upload)
+    assert response.status_code == 200
+    assert owner.post(register, **upload).status_code == 409
+    link = response.json["file_url"]
+    assert link.startswith("/api/files/")
+    assert app.test_client().get(link).status_code == 302
+    assert login(app.test_client(), "outsider").get(link).status_code == 403
+    download = member.get(link)
+    assert download.data == b"secret"
+    assert "no-store" in download.headers["Cache-Control"]
+    assert download.headers["Content-Disposition"].startswith("attachment")
+    assert download.mimetype == "application/octet-stream"
+    assert download.headers["X-Content-Type-Options"] == "nosniff"
+    pending = member.post(sign, json=data).json["receipt"]
     with app.app_context():
         assert FileAttachment.query.one().discussion_id == team["discussion_a"]
+        OrgMember.query.filter_by(user_id=team["member_a"]).delete()
+        db.session.commit()
+    assert member.get(link).status_code == 403
+    revoked = dict(upload, headers={"X-Upload-Receipt": pending})
+    assert member.post(register, **revoked).status_code == 403
+    monkeypatch.setattr("app.routes.files.TOTAL_BYTES", 10)
+    headers["X-Upload-Receipt"] = owner.post(sign, json=data).json["receipt"]
+    assert owner.post(register, **upload).status_code == 507
 
 
 def test_notes_erasure_keeps_tasks_and_blocks_late_segments(app, team):

@@ -17,7 +17,7 @@ from werkzeug.serving import make_server
 from app import create_app, extensions
 from app.config import TestConfig
 from app.extensions import db
-from tests.factories import make_org, make_project, make_task, make_user
+from tests.factories import make_discussion, make_org, make_project, make_task, make_user
 
 
 def test_workspace_browser(tmp_path, monkeypatch):
@@ -36,7 +36,9 @@ def test_workspace_browser(tmp_path, monkeypatch):
         title = 'Review "Launch" & confirm the project timeline'
         make_task(user, title=title)
         make_task(user, title="x" * 90)
-        make_task(user, project=make_project(make_org("Alpha", user), user), title=title)
+        project = make_project(make_org("Alpha", user), user)
+        make_task(user, project=project, title=title)
+        discussion_id = make_discussion(project, user).id
         db.session.commit()
 
     server = make_server("127.0.0.1", 0, app)
@@ -103,9 +105,22 @@ def test_workspace_browser(tmp_path, monkeypatch):
             page.screenshot(path=str(tmp_path / "invite.png"))
             page.goto(origin + "/tasks")
             expect(guide.locator(".start-count")).to_have_text("1 of 3")
-            page.context.clear_cookies()
+            # Isolate the second user from late session cookies on the first page.
+            page.close()
+            page = browser.new_page()
+            page.route("**/*", intercept)
+            guide = page.locator(".start-guide")
             sign_in("pilot")
             expect(guide.locator(".start-count")).to_have_text("2 of 3")
+            page.goto(f"{origin}/discussions/{discussion_id}")
+            page.locator("#fileInput").set_input_files({
+                "name": "notes.txt", "mimeType": "text/plain", "buffer": b"sample content"
+            })
+            comment = page.locator('textarea[name="content"]')
+            expect(comment).to_have_value(re.compile(r"^\[notes\.txt\]\(/api/files/[0-9a-f]{48}\)$"))
+            link = comment.input_value().split("(")[1][:-1]
+            result = page.request.get(origin + link, max_redirects=0)
+            assert result.status == 200 and result.body() == b"sample content"
             for width in (320, 390, 768, 1024, 1440):
                 page.set_viewport_size({"width": width, "height": 740})
                 page.emulate_media(color_scheme="dark" if width in (320, 768) else "light")

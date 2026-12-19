@@ -7,7 +7,7 @@ from flask import g, request, has_request_context
 
 from app.extensions import db, migrate
 
-HEAD = "a41c9e278d30"
+HEAD = "b52da01cf731"
 
 
 class TimedPool(sa.pool.QueuePool):
@@ -21,6 +21,7 @@ class TimedPool(sa.pool.QueuePool):
 
 
 def _check_schema(connection):
+    connection.execute(sa.text("SELECT token, attachment_id, payload FROM private_attachment LIMIT 0"))
     # Resolve the same critical columns for readiness and release, without reading rows.
     connection.execute(sa.text(
         "SELECT n.id, n.lease, n.available, a.item, c.id FROM notes_job n "
@@ -34,7 +35,7 @@ def release():
             conn.execute(sa.text("SET LOCAL lock_timeout = '10s'"))
             conn.execute(sa.text("SELECT pg_advisory_xact_lock(42731604)"))
         revision = conn.scalar(sa.text("SELECT version_num FROM alembic_version"))
-        if revision == "f7b8c9d0e1f2":
+        if revision in ("f7b8c9d0e1f2", "a41c9e278d30"):
             config = migrate.get_config()
             config.attributes["connection"] = conn
             command.upgrade(config, HEAD)

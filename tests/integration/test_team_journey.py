@@ -83,8 +83,7 @@ def test_device_revocation_is_scoped_and_immediate(app):
 
 
 @pytest.mark.security
-def test_device_rotation_and_receipt_on_migrated_schema(migration_app, monkeypatch):
-    from unittest.mock import Mock
+def test_device_rotation_and_receipt_on_migrated_schema(migration_app):
     from tests.factories import make_task
 
     with migration_app.app_context():
@@ -100,15 +99,11 @@ def test_device_rotation_and_receipt_on_migrated_schema(migration_app, monkeypat
     with client.session_transaction() as state:
         assert state["login_session_token"] != previous
     assert other.get("/auth/profile").status_code == 302
-    monkeypatch.setenv("SUPABASE_URL", "https://storage.example.org")
-    monkeypatch.setenv("SUPABASE_KEY", "synthetic")
-    signed = Mock(status_code=200)
-    signed.json.return_value = {"url": "/object/upload/sign/test"}
-    monkeypatch.setattr("app.routes.files.requests.post", Mock(return_value=signed))
-    head = Mock(status_code=200, headers={"Content-Length": "6", "Content-Type": "text/plain"})
-    monkeypatch.setattr("app.routes.files.requests.head", Mock(return_value=head))
     grant = client.post("/api/files/sign-upload", json={
         "task_id": task_id, "filename": "notes.txt", "file_size": 6, "mime_type": "text/plain"})
-    data = dict(task_id=task_id, receipt=grant.json["receipt"])
-    assert client.post("/api/files/register", json=data).status_code == 200
-    assert client.post("/api/files/register", json=data).status_code == 409
+    upload = dict(data=b"secret", content_type="text/plain",
+                  headers={"X-Upload-Receipt": grant.json["receipt"]})
+    result = client.post("/api/files/register", **upload)
+    assert result.status_code == 200
+    assert client.get(result.json["file_url"]).data == b"secret"
+    assert client.post("/api/files/register", **upload).status_code == 409

@@ -7,7 +7,7 @@ Use dev-1 for CI and main for Render. A Git branch alone does not isolate a data
 1. Check the database revision, take a protected snapshot and rehearse on a restore as described in [DATABASE.md](DATABASE.md). Record the deployed and rollback commit IDs.
 2. Run Ruff, pytest, the PostgreSQL matrix and the CI startup rehearsal. Fast-forward main only after the required jobs succeed on the same commit.
 3. Render builds with pip install -r requirements.txt and starts gunicorn run:app from the repository root. The live service did not specify the Procfile flags or a separate pre-deploy command at the Phase 4 review. Gunicorn loads gunicorn.conf.py with two workers, two request threads per worker and a 60 second timeout. Each process has a five-connection pool plus two overflow connections. Allow for old and new instances overlapping during rollout.
-4. With RENDER=true the master verifies the revision under a PostgreSQL transaction lock before serving. Only the transition from f7b8c9d0e1f2 to a41c9e278d30 is automatic. Failure aborts startup. New or older databases need a reviewed upgrade first. Keep later releases explicit about the expected revision.
+4. With RENDER=true the master verifies the revision under a PostgreSQL transaction lock before serving. The approved automatic sources are f7b8c9d0e1f2 and a41c9e278d30. Both upgrade to b52da01cf731. Failure aborts startup. New or older databases need a reviewed upgrade first. Keep later releases explicit about the expected revision.
 5. Check the live commit, GET /health/live for process liveness, GET /health/ready for database and schema readiness and GET /auth/login for page rendering. Configure the readiness path in the host after rollout. Check request and queue events and compare representative record counts.
 
 ## Jobs and recovery
@@ -50,3 +50,13 @@ Stop expansion immediately for suspected exposure, corruption or duplicate write
 The staging Blueprint follows dev-1 at render-staging.yaml. Keep its database private and its generated credentials separate. Never attach a production environment group. The web service uses HTTP Basic username stage and a Render-generated STAGING_PASSWORD. Only the two health probes accept anonymous requests. Use synthetic data only. Check workspace usage and the free database expiry before each rehearsal.
 
 The staging start command validates the branch and database target, upgrades the schema and runs an in-process HTTPS test-client journey on an empty database. It creates three synthetic accounts with random discarded passwords and one organization called Stage Rehearsal 6. Later boots verify the same completed task and comment exist exactly once. Preserve this organization. If verification fails, investigate the isolated database before retrying. Never reset a populated database to pass this check. Production continues to use run:app.
+
+## Private attachments and rotation
+
+Revision b52da01cf731 adds private_attachment with PostgreSQL row security and no client policies. The application owner handles downloads. Existing Supabase links and profile pictures retain their original permissions. Never assume that changing a database link revokes a public object URL. Inventory and copy old objects, verify bytes and access controls on a restored copy, then separately authorize retiring the originals.
+
+The limit is 5 MiB per file and 64 MiB of private payloads per database. Monitor actual database space separately. Backups now include file contents and must be protected. Downloads always use attachment disposition. Files are not malware scanned. Rehearse restoration before accepting confidential data. Keep the new table on rollback and use a compatible release that recognizes the new revision. Older readiness checks require the previous head.
+
+Rotate the staging SECRET_KEY only on hiveflow-dev1-staging. Redeploy and sign in again. Existing cookies and pending upload receipts become invalid. The staging HTTP password is separate. Never use production secrets on staging.
+
+The Supabase password change requires a coordinated production window. Inventory all database clients, prepare a verified backup and update the hosting secret and local backup connection during the cutover. Confirm fresh connections and readiness, and verify the retired credential is invalid. Avoid copying credentials into logs or tickets.
