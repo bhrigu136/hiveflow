@@ -53,4 +53,6 @@ if __name__ == "__main__":
     candidate = create_staging()
     with candidate.app_context():
         upgrade()
+        from app.legacy_attachments import legacy_count
+        print(f"Staging legacy attachment count: {legacy_count()}", flush=True)
     rehearse(candidate, os.environ['STAGING_PASSWORD'])
