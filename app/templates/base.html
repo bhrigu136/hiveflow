@@ -17,6 +17,9 @@
     <link rel="stylesheet" href="{{ url_for('static', filename='css/tokens.css') }}">
     <link rel="stylesheet" href="{{ url_for('static', filename='css/components.css') }}">
 
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/workspace.css') }}">
+    <script defer src="{{ url_for('static', filename='js/navigation.js') }}"></script>
+
     <!-- Google Fonts — Manrope -->
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -74,7 +77,7 @@
     {% if current_user.is_authenticated %}
     <!-- ================= MOBILE TOPBAR (visible <960px) ================= -->
     <header class="mobile-topbar">
-        <button type="button" class="mobile-menu-btn" onclick="document.body.classList.toggle('sidebar-open')" aria-label="Toggle menu">
+        <button type="button" class="mobile-menu-btn" aria-controls="workspace-menu" aria-expanded="false" aria-label="Open navigation">
             <i data-lucide="menu" style="width:20px;height:20px;"></i>
         </button>
         <a href="{{ url_for('tasks.view_tasks') }}" class="mobile-brand">
@@ -85,20 +88,21 @@
     </header>
 
     <!-- Sidebar overlay (mobile) -->
-    <div class="sidebar-overlay" onclick="document.body.classList.remove('sidebar-open')"></div>
+    <div class="sidebar-overlay"></div>
 
     <!-- ================= SIDEBAR ================= -->
     <!-- ================= SIDEBAR ================= -->
-    <aside class="sidebar">
+    <aside id="workspace-menu" class="sidebar" aria-label="Workspace navigation">
+        <button type="button" class="drawer-close" aria-label="Close navigation">&times;</button>
         <a href="{{ url_for('tasks.home') }}" class="sidebar-brand">
             <img src="{{ url_for('static', filename='img/hiveflow-mark.svg') }}" alt="" class="brand-mark" aria-hidden="true">
             <span class="brand-name">HiveFlow</span>
         </a>
 
-        <nav class="sidebar-nav">
+        <nav class="sidebar-nav" aria-label="Main">
             <!-- SECTION: LEARNING / CORE -->
             <div class="sidebar-section">
-                <div class="sidebar-section-title">LEARNING</div>
+                <div class="sidebar-section-title">WORKSPACE</div>
                 <a href="{{ url_for('tasks.home') }}"
                    class="sidebar-link {% if request.endpoint == 'tasks.home' %}active{% endif %}">
                     <i data-lucide="home"></i>
@@ -134,7 +138,7 @@
 
             <!-- SECTION: ENGAGE / COLLABORATE -->
             <div class="sidebar-section">
-                <div class="sidebar-section-title">ENGAGE</div>
+                <div class="sidebar-section-title">COLLABORATION</div>
                 <a href="{{ url_for('orgs.list_orgs') }}"
                    class="sidebar-link {% if request.endpoint and request.endpoint.startswith(('orgs.', 'projects.')) %}active{% endif %}">
                     <i data-lucide="users"></i>
@@ -148,7 +152,8 @@
             </div>
 
             <!-- Notification Bell -->
-            {% set unread_count = current_user.notifications.filter_by(is_read=False).count() %}
+            {% set recent_notifs = current_user.get_recent_notifications(10) %}
+            {% set unread_count = current_user.notifications.filter_by(is_read=False).count() if recent_notifs|length == 10 else recent_notifs|rejectattr('is_read')|list|length %}
             <div class="sidebar-section" style="margin-top:auto;">
                 <div class="notif-wrapper sidebar-link" style="cursor:pointer;"
                      x-data="{ notifOpen: false }" @click="notifOpen = !notifOpen" @click.outside="notifOpen = false">
@@ -174,7 +179,6 @@
                         </div>
 
                         <div class="notif-list">
-                            {% set recent_notifs = current_user.get_recent_notifications(10) %}
                             {% for notif in recent_notifs %}
                             <form action="{{ url_for('notifications.mark_read', notification_id=notif.id) }}" method="POST" style="margin:0;">
                                 <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
@@ -261,11 +265,14 @@
             {% with messages = get_flashed_messages(with_categories=true) %}
             {% if messages %}
             {% for category, message in messages %}
-            <div class="flash {{ category }}">{{ message }}</div>
+            <div class="flash {{ category }}" role="{{ 'alert' if category in ('danger', 'error') else 'status' }}">{{ message }}</div>
             {% endfor %}
             {% endif %}
             {% endwith %}
 
+            {% if setup is defined and current_user.is_authenticated %}
+                {% include 'components/getting_started.html' %}
+            {% endif %}
             <!-- Page Content -->
             {% block content %}{% endblock %}
 

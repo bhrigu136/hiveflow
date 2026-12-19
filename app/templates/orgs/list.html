@@ -27,19 +27,19 @@
     {% endfor %}
 </div>
 
-<div class="ui-card join-card">
+<div class="ui-card join-card" id="join-team" style="scroll-margin-top:80px">
     <div class="join-card-head">
         <span class="ui-stat-icon"><i data-lucide="link-2"></i></span>
         <div>
             <h3>Join an existing team</h3>
-            <p>Got an invite code? Paste it to join.</p>
+            <p>Paste the code exactly as shared, including capital letters.</p>
         </div>
     </div>
     <form action="{{ url_for('orgs.join_org') }}" method="POST" class="join-card-form">
         <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-        <div class="ui-field-control has-icon" style="flex:1;">
+        <div class="ui-field-control has-icon" style="flex:1 1 190px;min-width:0;">
             <i data-lucide="key"></i>
-            <input class="ui-input" type="text" name="invite_code" placeholder="e.g. X7K9-P2M4" required maxlength="20" autocomplete="off" autocapitalize="off" spellcheck="false">
+            <input class="ui-input" type="text" name="invite_code" aria-label="Team invite code" placeholder="e.g. X7K9-P2M4" required maxlength="20" autocomplete="off" autocapitalize="off" spellcheck="false">
         </div>
         <button type="submit" class="ui-btn ui-btn--primary">Join team</button>
     </form>

@@ -8,6 +8,22 @@ import json
 
 @login_manager.user_loader
 def load_user(user_id):
+    from flask import g, has_request_context, session
+    from app.security_utils import SESSION_KEY
+
+    token = session.get(SESSION_KEY) if has_request_context() else None
+    if token:
+        result = db.session.execute(
+            db.select(User, LoginSession)
+            .outerjoin(LoginSession, (LoginSession.user_id == User.id) &
+                       (LoginSession.session_token == token))
+            .where(User.id == int(user_id))
+        ).one_or_none()
+        if result is None:
+            return None
+        user, device = result
+        g.loaded_device = (token, user.id, device)
+        return user
     return db.session.get(User, int(user_id))
 
 class User(UserMixin, db.Model):
@@ -617,3 +633,10 @@ class ActionConversion(db.Model):
     meeting_id = db.Column(db.Integer, db.ForeignKey("meeting.id", ondelete="CASCADE"), primary_key=True)
     item = db.Column(db.String(64), primary_key=True)
     task_id = db.Column(db.Integer, nullable=False)
+
+
+class PrivateAttachment(db.Model):
+    token = db.Column(db.String(48), primary_key=True)
+    attachment_id = db.Column(db.Integer, db.ForeignKey("file_attachment.id", ondelete="CASCADE"),
+                              unique=True, nullable=False)
+    payload = db.Column(db.LargeBinary, nullable=False)

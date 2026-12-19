@@ -68,6 +68,18 @@ def _task_stats(tasks):
     }
 
 
+def _setup_progress():
+    """Check real account activity independently of the current date and filters."""
+    from app.tracker_models import GrowthPlan
+
+    uid = current_user.id
+    return db.session.query(
+        db.session.query(Task.id).filter_by(user_id=uid, project_id=None).exists().label("personal"),
+        db.session.query(GrowthPlan.id).filter_by(user_id=uid, is_active=True).exists().label("plan"),
+        db.session.query(OrgMember.id).filter_by(user_id=uid).exists().label("team"),
+    ).one()
+
+
 @tasks_bp.route('/home')
 @login_required
 def home():
@@ -129,6 +141,7 @@ def home():
 
     return render_template(
         'home.html',
+        setup=_setup_progress(),
         today=today,
         greeting=greeting,
         today_tasks=today_tasks[:6],
@@ -140,6 +153,29 @@ def home():
 
 
 @tasks_bp.route('/')
+def landing():
+    if current_user.is_authenticated:
+        return view_tasks()
+    return render_template('landing.html', demo_only=False)
+
+
+@tasks_bp.get('/demo')
+def demo():
+    return render_template('landing.html', demo_only=True)
+
+
+@tasks_bp.get('/examples')
+def examples():
+    return render_template('landing.html', demo_only=True, pitch=True)
+
+
+@tasks_bp.get('/pricing', defaults={'page': 'pricing'})
+@tasks_bp.get('/contact', defaults={'page': 'contact'})
+@tasks_bp.get('/guide', defaults={'page': 'guide'})
+def clients(page):
+    return render_template('clients.html', page=page)
+
+
 @tasks_bp.route('/tasks')
 @login_required
 def view_tasks():
@@ -204,6 +240,7 @@ def view_tasks():
 
     return render_template(
         'tasks.html',
+        setup=_setup_progress(),
         tasks=tasks,
         status_filter=status_filter,
         priority_filter=priority_filter,
@@ -307,7 +344,7 @@ def add_task():
 # Authorization helper for tasks that may belong to a project (org-scoped).
 # action: 'status' (toggle), 'edit', or 'delete'.
 def _authorize_task(task_id, action):
-    task = Task.query.get_or_404(task_id)
+    task = Task.query.options(db.joinedload(Task.project)).filter_by(id=task_id).first_or_404()
 
     def _deny(reason, status=403):
         current_app.logger.warning("task_access_denied action=%s status=%s", action, status)
@@ -320,7 +357,7 @@ def _authorize_task(task_id, action):
         return task
 
     # Project task — check org membership and role.
-    project = Project.query.get(task.project_id)
+    project = task.project
     if not project:
         _deny("project missing", 404)
 
@@ -608,7 +645,8 @@ def edit_task(task_id):
     db.session.commit()
 
     # UPDATE GOOGLE CALENDAR EVENT (IF EXISTS)
-    _update_task_calendar_event(task, deadline, time_slot)
+    if deadline or time_slot:
+        _update_task_calendar_event(task, deadline, time_slot)
 
     flash("Task updated successfully.", "success")
     return redirect(fallback_redirect)

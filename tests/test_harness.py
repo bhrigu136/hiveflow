@@ -25,7 +25,7 @@ def test_app_boots_and_serves(client):
 
 @pytest.mark.integration
 def test_protected_route_redirects_to_login(client):
-    resp = client.get('/')
+    resp = client.get('/tasks')
     assert resp.status_code == 302
     assert '/auth/login' in resp.headers['Location']
 
@@ -34,6 +34,7 @@ def test_protected_route_redirects_to_login(client):
 def test_all_tables_created(app):
     from app.extensions import db
     with app.app_context():
-        # 31 models; alembic_version is not created by create_all
-        assert len(db.metadata.tables) == 31
-        assert {"notes_job", "calendar_delivery", "action_conversion"} <= set(db.metadata.tables)
+        # alembic_version is not created by create_all
+        assert len(db.metadata.tables) == 32
+        expected = {"notes_job", "calendar_delivery", "action_conversion", "private_attachment"}
+        assert expected <= set(db.inspect(db.engine).get_table_names())

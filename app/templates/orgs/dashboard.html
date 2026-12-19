@@ -15,12 +15,27 @@
         </div>
     </div>
     <div class="org-head-right">
-        <button type="button" class="invite-chip" title="Click to copy"
-                onclick="navigator.clipboard.writeText('{{ org.invite_code }}').then(() => showToast('Invite code copied')).catch(() => showToast('Code: {{ org.invite_code }}', 'error'));">
-            <span class="invite-chip-label">Invite code</span>
-            <span class="invite-chip-code">{{ org.invite_code }}</span>
-            <i data-lucide="copy"></i>
-        </button>
+        <details class="team-invite">
+            <summary class="ui-btn ui-btn--secondary"><i data-lucide="user-plus"></i> Invite teammates</summary>
+            <p>Anyone with this code can join. Share it privately.</p>
+            <button type="button" class="invite-chip" data-copy-code>
+                <span class="invite-chip-label">Copy code</span>
+                <span class="invite-chip-code">{{ org.invite_code }}</span>
+                <i data-lucide="copy"></i>
+            </button>
+            <button type="button" class="ui-btn ui-btn--secondary" data-copy-invite>Copy invitation</button>
+            <textarea hidden readonly aria-label="Invitation text">Join {{ org.name }} on HiveFlow. Sign in, open Teams and paste this code under Join an existing team.
+{{ org.invite_code }}</textarea>
+            <p role="status"></p>
+            {% if membership.role == 'Admin' %}
+            <form method="post" action="{{ url_for('orgs.rotate_invite', slug=org.slug) }}"
+                  data-confirm-label="Replace code" data-confirm="Replace this invite code? The old code will stop working immediately.">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                <button class="ui-btn ui-btn--secondary" type="submit">Replace invite code</button>
+            </form>
+            {% endif %}
+        </details>
+        <script defer src="{{ url_for('static', filename='js/getting_started.js') }}"></script>
         <div class="org-head-actions">
             {{ button('Team Docs', variant='secondary', size='sm', icon='book-open', href=url_for('docs.index', slug=org.slug)) }}
             {{ button('Calendar', variant='secondary', size='sm', icon='calendar-days', href=url_for('calendar.my_calendar', team=org.slug)) }}
@@ -39,9 +54,7 @@
             {{ button('New project', variant='secondary', size='sm', icon='plus', href=url_for('projects.create_project', org_slug=org.slug)) }}
         </div>
         <div class="org-projects">
-            {% for project in org.projects %}
-            {% set total_tasks = project.tasks.count() %}
-            {% set done_tasks = project.tasks.filter_by(status='Completed').count() %}
+            {% for project, total_tasks, done_tasks in projects %}
             {% set pct = ((done_tasks / total_tasks * 100) | round | int) if total_tasks else 0 %}
             <a href="{{ url_for('projects.dashboard', project_id=project.id) }}" class="ui-card ui-card--link ui-card--sm op">
                 <div class="op-head">
@@ -64,16 +77,23 @@
     <section>
         <div class="org-section-head">
             <h2><i data-lucide="users"></i> Members</h2>
-            <span class="ui-badge">{{ members|length }}</span>
+            <span class="ui-badge">{{ member_count }}</span>
         </div>
-        <div class="org-members">
+        <div class="org-members" id="members">
+            {% if last_page > 1 %}
+            <nav aria-label="Member pages" style="display:flex;gap:1rem;justify-content:center">
+                {% if page > 1 %}<a href="{{ url_for('orgs.dashboard', slug=org.slug, members=page-1, _anchor='members') }}">Previous</a>{% endif %}
+                <span>{{ page }} / {{ last_page }}</span>
+                {% if page < last_page %}<a href="{{ url_for('orgs.dashboard', slug=org.slug, members=page+1, _anchor='members') }}">Next</a>{% endif %}
+            </nav>
+            {% endif %}
             {% for member in members %}
             <div class="om-row">
                 <div class="om-left">
-                    {{ avatar(member.user, size='md') }}
+                    {{ avatar(member, size='md') }}
                     <div>
-                        <div class="om-name">{{ member.user.name if member.user.name else member.user.username }}{% if member.user.id == current_user.id %} {{ badge('You', 'accent') }}{% endif %}</div>
-                        <div class="om-handle">@{{ member.user.username }}</div>
+                        <div class="om-name">{{ member.name if member.name else member.username }}{% if member.id == current_user.id %} {{ badge('You', 'accent') }}{% endif %}</div>
+                        <div class="om-handle">@{{ member.username }}</div>
                     </div>
                 </div>
                 {{ badge(member.role, 'accent' if member.role == 'Admin' else '') }}
@@ -89,6 +109,11 @@
 .org-head-title { font-size:var(--fs-2xl); font-weight:var(--fw-bold); color:var(--text); display:flex; align-items:center; gap:10px; letter-spacing:-0.01em; }
 .org-head-desc { color:var(--text-muted); font-size:var(--fs-base); margin-top:4px; max-width:52ch; }
 .org-head-right { display:flex; flex-direction:column; align-items:flex-end; gap:var(--space-3); }
+.team-invite { max-width:100%; min-width:0; }
+.team-invite[open] { width:min(340px,100%); }
+.team-invite p { font-size:14px; margin:8px 0; color:var(--text-secondary); }
+.team-invite textarea { width:100%; min-height:110px; font:inherit; color:var(--text); background:var(--surface); }
+.team-invite button { margin-bottom:4px; min-height:44px; }
 .invite-chip { display:inline-flex; align-items:center; gap:8px; padding:7px 12px; border:1px dashed var(--border-strong); border-radius:var(--radius); background:var(--surface); cursor:pointer; color:var(--text); }
 .invite-chip-label { font-size:var(--fs-xs); color:var(--text-muted); text-transform:uppercase; letter-spacing:0.04em; }
 .invite-chip-code { font-weight:var(--fw-semibold); font-family:monospace; }

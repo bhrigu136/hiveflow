@@ -17,6 +17,8 @@ def snapshot(source: Path, destination: Path):
                 original.backup(backup)
                 if backup.execute("PRAGMA integrity_check").fetchall() != [("ok",)]:
                     raise ValueError("Snapshot failed SQLite integrity check")
+                if backup.execute("PRAGMA foreign_key_check").fetchone():
+                    raise ValueError("Snapshot contains broken foreign key references")
         except BaseException:
             destination.unlink(missing_ok=True)
             raise
