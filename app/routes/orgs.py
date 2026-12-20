@@ -254,3 +254,45 @@ def pilot(slug):
                                         next_step=next((i for i, done in enumerate(steps) if not done), 6)))
     response.headers["Cache-Control"] = "private, no-store"
     return response
+
+
+@orgs_bp.get("/<slug>/weekly", defaults={"export": False})
+@orgs_bp.get("/<slug>/weekly.csv", defaults={"export": True})
+@login_required
+@require_org_admin(by_slug(), redirect_flash(
+    "orgs.dashboard", "Only team admins can view weekly reports.",
+    values=lambda a: {"slug": a.obj.slug}))
+def weekly(slug, export):
+    from flask import abort
+    from app.services.weekly import weekly_summary
+
+    org = g.authz_obj
+    projects = (Project.query.with_entities(Project.id, Project.name)
+                .filter_by(org_id=org.id).order_by(Project.name, Project.id).all())
+    selected = request.args.get("project", "")
+    project = next((item for item in projects if str(item.id) == selected), None)
+    if len(request.args.getlist("project")) > 1 or (selected and not project):
+        abort(404)
+    if export and not project:
+        abort(400)
+    stats = weekly_summary(org.id, project.id if project else None, details=not export)
+    if export:
+        buf = io.StringIO()
+        writer = csv.writer(buf)
+        writer.writerows([
+            ("Project", csv_text(project.name)),
+            ("Period start (UTC)", stats["start"]), ("Through (UTC)", stats["today"]),
+            ("Tasks added", stats["created"]), ("Tasks completed", stats["finished"]),
+            ("Task comments", stats["comments"]), ("Previous period start", stats["previous"]),
+            ("Previous period end", stats["prior_end"]), ("Previous completions", stats["prior"]),
+            ("Open now", stats["open"]), ("Due today", stats["due"]),
+            ("Overdue now", stats["overdue"]), ("Overdue without an assignee", stats["unassigned"]),
+        ])
+        response = Response(buf.getvalue(), mimetype="text/csv")
+        response.headers["Content-Disposition"] = (
+            f'attachment; filename="project-{project.id}-{stats["today"]}.csv"')
+    else:
+        response = Response(render_template("orgs/weekly.html", org=org, projects=projects,
+                                            project=project, stats=stats))
+    response.headers["Cache-Control"] = "private, no-store"
+    return response

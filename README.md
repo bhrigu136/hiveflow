@@ -16,6 +16,14 @@ Open **Teams → your team → First team task** to check a handoff. The newest 
 
 For a pilot, record how many people start and finish this journey, elapsed time and the first step where anyone needs help. Ask participants which step was unclear. Use synthetic content and keep identifying information out of the report. The [release roadmap](docs/internal/REFACTORING_ROADMAP.md) lists the remaining rollout checks.
 
+## Share a weekly client update
+
+Team admins can open **Teams → your team → Weekly report**. The overview covers all team projects. Select one project and choose **View report** to enable **Download client CSV**. Check the project name and totals before sharing the file. HiveFlow sends nothing automatically.
+
+- Activity covers the last seven UTC calendar days, including today so far. The comparison covers the preceding seven full days. Counts reflect current records, so reopening a task removes it from its previous completion period.
+- Open, due today and overdue are current counts. Overdue means an unfinished task with a deadline before today. The dashboard links the five oldest overdue items and five most recent completions to their boards.
+- The CSV includes the selected project name, dates and counts. Task titles, comment text, member details and other projects stay out of the file.
+
 ## What's in it
 
 ### For yourself

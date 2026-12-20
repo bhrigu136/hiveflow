@@ -130,7 +130,7 @@ def test_workspace_browser(tmp_path, monkeypatch):
             for width in (320, 390, 768, 1024, 1440):
                 page.set_viewport_size({"width": width, "height": 740})
                 page.emulate_media(color_scheme="dark" if width in (320, 768) else "light")
-                for path in ("/tasks?date=all", "/projects/1", "/orgs/alpha"):
+                for path in ("/tasks?date=all", "/projects/1", "/orgs/alpha", "/orgs/alpha/weekly?project=1"):
                     assert page.goto(origin + path).status == 200
                     assert page.evaluate("document.documentElement.scrollWidth <= innerWidth"), (width, path)
                     if width == 390:
