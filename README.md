@@ -10,6 +10,10 @@ HiveFlow helps teams assign work, discuss it and track completion. [Open the dem
 4. Have the assignee open the project, add a comment and use **Start working**, then **Mark completed**.
 5. Confirm the card appears in **Completed** with the comment intact.
 
+Open **Teams → your team → First team task** to check a handoff. The newest project is selected first. Choose another and select **Check progress** to switch. The six steps reflect current team membership and project data. Assignment, the assignee’s comment and completion must all belong to the same task. If several tasks qualify, the guide shows the furthest along, breaking ties by newest task ID. Reopening or reassigning a task can change the result.
+
+**Give pilot feedback** starts an editable draft. Review it in your email app before sending. HiveFlow does not automatically send the draft or include team details. The checklist does not collect individual analytics.
+
 For a pilot, record how many people start and finish this journey, elapsed time and the first step where anyone needs help. Ask participants which step was unclear. Use synthetic content and keep identifying information out of the report. The [release roadmap](docs/internal/REFACTORING_ROADMAP.md) lists the remaining rollout checks.
 
 ## What's in it

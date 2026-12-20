@@ -1,7 +1,7 @@
 {% set steps = [
     ('Tasks', setup.personal, 'Plan your day', 'Start with one thing you want to finish. Add a due date or priority if it helps.', 'Add a task', url_for('tasks.view_tasks', _anchor='new-task')),
     ('Planner', setup.plan, 'Build a study routine', 'Choose a template or start from scratch. Your daily plan and progress will appear on Home.', 'Open planner' if setup.plan else 'Create a plan', url_for('tracker.active_planner') if setup.plan else url_for('tracker.create_plan')),
-    ('Teams', setup.team, 'Work with others', 'Create a team and share its invitation privately, or use a code from a teammate. Your personal tasks stay private.', 'View teams' if setup.team else 'Create a team', url_for('orgs.list_orgs') if setup.team else url_for('orgs.create_org'))
+    ('Teams', setup.team, 'Work with others', 'Create a team or join with a private code. Open First team task on your team page for a guided pilot. Your personal tasks stay private.', 'View teams' if setup.team else 'Create a team', url_for('orgs.list_orgs') if setup.team else url_for('orgs.create_org'))
 ] %}
 {% set completed = setup.personal|int + setup.plan|int + setup.team|int %}
 <link rel="stylesheet" href="{{ url_for('static', filename='css/getting_started.css') }}">

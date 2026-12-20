@@ -51,9 +51,12 @@
   <p>Ask about a project or tell us what you’d change. Leave out passwords, private links and client data.</p>
   <section class="letter">
     <label for="topic">Topic</label>
-    <select id="topic"><option>Project quote</option><option>Demo request</option><option>Product feedback</option><option>Report a problem</option></select>
+    <select id="topic"><option>Project quote</option><option>Demo request</option><option{% if request.args.get('pilot') == 'yes' %} selected{% endif %}>Product feedback</option><option>Report a problem</option></select>
     <label for="message">Your message</label>
-    <textarea id="message" rows="5" maxlength="500" required placeholder="What is your team trying to achieve?"></textarea>
+    <textarea id="message" rows="5" maxlength="500" required placeholder="What is your team trying to achieve?">{% if request.args.get('pilot') == 'yes' %}First team task
+Where I finished or stopped —
+What was unclear —
+One change that would help —{% endif %}</textarea>
     <button id="draft" class="primary" hidden>Open email draft →</button>
     <p role="status">Review and send in your email app. HiveFlow does not save this draft.</p>
     <p>Prefer webmail? Copy your message and email <a id="address" href="mailto:{{ email }}">{{ email }}</a>.</p>

@@ -207,3 +207,50 @@ def analytics_export(slug):
 
     return Response(buf.getvalue(), mimetype='text/csv',
                     headers={'Content-Disposition': f'attachment; filename={org.slug}-analytics.csv'})
+
+
+@orgs_bp.get("/<slug>/pilot")
+@login_required
+def pilot(slug):
+    """Show one team's current progress without collecting visitor events."""
+    from flask import abort
+    from app.models import TaskComment
+
+    org = (Organization.query.join(OrgMember, OrgMember.org_id == Organization.id)
+           .filter(Organization.slug == slug, OrgMember.user_id == current_user.id)
+           .first_or_404())
+    projects = (Project.query.with_entities(Project.id, Project.name)
+                .filter_by(org_id=org.id).order_by(Project.id.desc()).all())
+    project = projects[0] if projects else None
+    if "project" in request.args:
+        selected = request.args["project"]
+        project = next((p for p in projects if str(p.id) == selected), None)
+        if not project:
+            abort(404)
+
+    pair = OrgMember.query.filter_by(org_id=org.id).limit(2).count() == 2
+    task = None
+    if project:
+        assigned = db.and_(
+            Task.assigned_to != db.func.coalesce(Task.created_by, Task.user_id),
+            db.session.query(OrgMember.id).filter(
+                OrgMember.org_id == org.id, OrgMember.user_id == Task.assigned_to
+            ).exists(),
+        )
+        commented = db.session.query(TaskComment.id).filter(
+            TaskComment.task_id == Task.id, TaskComment.created_by == Task.assigned_to
+        ).exists()
+        # Keep assignment, comment and completion on the same task.
+        stage = db.case(
+            (db.and_(assigned, commented, Task.status == "Completed"), 4),
+            (db.and_(assigned, commented), 3),
+            (assigned, 2), else_=1,
+        ).label("stage")
+        task = (db.session.query(Task.title, stage).filter(Task.project_id == project.id)
+                .order_by(stage.desc(), Task.id.desc()).first())
+    steps = [pair, bool(project)] + [bool(task and task.stage >= n) for n in range(1, 5)]
+    response = Response(render_template("orgs/pilot.html", org=org, projects=projects,
+                                        project=project, task=task, steps=steps,
+                                        next_step=next((i for i, done in enumerate(steps) if not done), 6)))
+    response.headers["Cache-Control"] = "private, no-store"
+    return response

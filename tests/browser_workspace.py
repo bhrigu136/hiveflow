@@ -103,6 +103,12 @@ def test_workspace_browser(tmp_path, monkeypatch):
                 "Join Alpha on HiveFlow. Sign in, open Teams and paste this code under Join an existing team.\nALPHA"
             )
             page.screenshot(path=str(tmp_path / "invite.png"))
+            page.locator('a[href="/orgs/alpha/pilot"]').click()
+            expect(page.locator(".pilot progress")).to_have_attribute("value", "3")
+            assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
+            page.locator(".pilot").get_by_text("Give pilot feedback", exact=False).click()
+            expect(page.locator("#topic")).to_have_value("Product feedback")
+            assert "ALPHA" not in page.locator("#message").input_value()
             page.goto(origin + "/tasks")
             expect(guide.locator(".start-count")).to_have_text("1 of 3")
             # Isolate the second user from late session cookies on the first page.
