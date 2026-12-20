@@ -5,11 +5,11 @@ import secrets
 from app.output_safety import csv_text
 from flask import Blueprint, render_template, request, redirect, url_for, flash, Response, g
 from flask_login import login_required, current_user
-from app.models import Organization, OrgMember, Task
+from app.models import Organization, OrgMember, Project, Task, User
 from app.extensions import db, limiter
 from app.utils import create_notification
 from app.services.analytics import org_analytics, member_task_breakdown
-from app.authz import is_org_member, get_membership, require_org_admin, by_slug, redirect_flash
+from app.authz import is_org_member, require_org_admin, by_slug, redirect_flash
 
 orgs_bp = Blueprint('orgs', __name__, url_prefix='/orgs')
 
@@ -50,7 +50,7 @@ def create_org():
             return redirect(url_for('orgs.create_org'))
 
         slug = generate_slug(name)
-        invite_code = secrets.token_urlsafe(6)
+        invite_code = secrets.token_urlsafe(12)
 
         new_org = Organization(
             name=name,
@@ -84,10 +84,10 @@ def join_org():
         flash('Invite code is required.', 'danger')
         return redirect(url_for('orgs.list_orgs'))
 
-    org = Organization.query.filter_by(invite_code=invite_code).first()
+    org = Organization.query.filter_by(invite_code=invite_code).with_for_update().first()
 
     if not org:
-        flash('Invalid invite code.', 'danger')
+        flash('Invalid invite code. Check capitalization or ask your teammate for the code again.', 'danger')
         return redirect(url_for('orgs.list_orgs'))
 
     # Check if already a member
@@ -127,20 +127,45 @@ def join_org():
     flash(f'Successfully joined {org.name}!', 'success')
     return redirect(url_for('orgs.dashboard', slug=org.slug))
 
+@orgs_bp.post('/<slug>/rotate-invite')
+@login_required
+@require_org_admin(by_slug(), redirect_flash(
+    'orgs.list_orgs', 'Only team admins can replace invite codes.'))
+def rotate_invite(slug):
+    org = g.authz_obj
+    org.invite_code = secrets.token_urlsafe(12)
+    db.session.commit()
+    flash("Invite code replaced. The old code no longer works.", "success")
+    return redirect(url_for("orgs.dashboard", slug=slug))
+
+
 @orgs_bp.route('/<slug>')
 @login_required
 def dashboard(slug):
-    org = Organization.query.filter_by(slug=slug).first_or_404()
-
-    # Check if user is a member
-    membership = get_membership(org.id)
+    # Preserve the missing-resource 404 and the non-member redirect in one lookup.
+    org, membership = (db.session.query(Organization, OrgMember)
+        .outerjoin(OrgMember, db.and_(OrgMember.org_id == Organization.id,
+                                     OrgMember.user_id == current_user.id))
+        .filter(Organization.slug == slug).first_or_404())
     if not membership:
         flash('You do not have permission to view this organization.', 'danger')
         return redirect(url_for('orgs.list_orgs'))
 
-    members = OrgMember.query.filter_by(org_id=org.id).all()
-
-    return render_template('orgs/dashboard.html', org=org, membership=membership, members=members)
+    roster = (db.session.query(OrgMember.role, User.id, User.username, User.name, User.profile_picture)
+              .join(User, User.id == OrgMember.user_id).filter(OrgMember.org_id == org.id))
+    member_count = (db.session.query(db.func.count(OrgMember.id))
+                    .filter(OrgMember.org_id == org.id).scalar())
+    last_page = max(1, (member_count + 11) // 12)
+    page = max(1, min(last_page, request.args.get("members", 1, type=int)))
+    members = roster.order_by(OrgMember.id).offset((page - 1) * 12).limit(12).all()
+    projects = (db.session.query(
+        Project, db.func.count(Task.id),
+        db.func.count(Task.id).filter(Task.status == "Completed"),
+    ).outerjoin(Task, Task.project_id == Project.id)
+        .filter(Project.org_id == org.id).group_by(Project.id).order_by(Project.id).all())
+    return render_template("orgs/dashboard.html", org=org, membership=membership,
+                           members=members, projects=projects, member_count=member_count,
+                           page=page, last_page=last_page)
 
 @orgs_bp.route('/<slug>/analytics')
 @login_required

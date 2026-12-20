@@ -7,7 +7,7 @@ Use dev-1 for CI and main for Render. A Git branch alone does not isolate a data
 1. Check the database revision, take a protected snapshot and rehearse on a restore as described in [DATABASE.md](DATABASE.md). Record the deployed and rollback commit IDs.
 2. Run Ruff, pytest, the PostgreSQL matrix and the CI startup rehearsal. Fast-forward main only after the required jobs succeed on the same commit.
 3. Render builds with pip install -r requirements.txt and starts gunicorn run:app from the repository root. The live service did not specify the Procfile flags or a separate pre-deploy command at the Phase 4 review. Gunicorn loads gunicorn.conf.py with two workers, two request threads per worker and a 60 second timeout. Each process has a five-connection pool plus two overflow connections. Allow for old and new instances overlapping during rollout.
-4. With RENDER=true the master verifies the revision under a PostgreSQL transaction lock before serving. Only the transition from f7b8c9d0e1f2 to a41c9e278d30 is automatic. Failure aborts startup. New or older databases need a reviewed upgrade first. Keep later releases explicit about the expected revision.
+4. With RENDER=true the master verifies the revision under a PostgreSQL transaction lock before serving. The approved automatic sources are f7b8c9d0e1f2 and a41c9e278d30. Both upgrade to b52da01cf731. Failure aborts startup. New or older databases need a reviewed upgrade first. Keep later releases explicit about the expected revision.
 5. Check the live commit, GET /health/live for process liveness, GET /health/ready for database and schema readiness and GET /auth/login for page rendering. Configure the readiness path in the host after rollout. Check request and queue events and compare representative record counts.
 
 ## Jobs and recovery
@@ -27,3 +27,36 @@ For application rollback, pause new jobs and writes, stop incompatible workers a
 ## Capacity rehearsal
 
 Set MIGRATION_TEST_POSTGRES_URL to a disposable PostgreSQL service on 127.0.0.1 only. Run python -m pytest -s tests/capacity.py. The fixture creates and removes a unique schema. It exercises 25 independent sessions for 15 minutes, then 50 for 30 seconds with two seconds of think time. It checks response statuses, final edits, comment totals and notes completion. This in-process Flask test shares a synthetic account and bypasses TLS, provider calls and Render scheduling. Measure cold starts and repeat against isolated hosted staging before using the numbers for capacity planning.
+
+## Staged release and pilot
+
+Keep a private record per build. Pin the full commit, migration revision, previous working build, enabled features, release owner and verified backup identifier. Attach CI, access checks, restore, alert and capacity evidence. Assign an owner and due date to each gap before sign-off.
+
+1. Verify staging has separate credentials, synthetic records, storage and providers. Deploy the pinned build, migrate once and check readiness. Sign in, create a project and task, assign it, comment, complete and sign out. Confirm another organization cannot read the task. Rehearse rollback and redeployment, then verify the same task and comment survived exactly once.
+2. Hold invitations for any failed core flow, missing recovery evidence, untested migration, possible exposure or data loss. Require release-owner approval and participant consent. Monitor the first hour, then review daily.
+3. Record aggregate counts outside Git. Each attempt ends in success after logout or one failure at the first step the participant could not finish. Count retries separately. Ask which step was confusing and summarize themes without names or task content. Use one row per observation period. The example below is synthetic.
+
+```csv
+attempts,completed,login,project,task,assignment,comment,completion,logout
+4,3,0,0,0,1,0,0,0
+```
+
+Run `python scripts/pilot_counts.py PATH_TO_PRIVATE_CSV`. Compare counts with incident records. Investigate every failed journey at low volume. The report cannot authorize expansion.
+
+Stop expansion immediately for suspected exposure, corruption or duplicate writes. Pause for unexpected 5xx above 1% for five minutes under meaningful traffic or sustained p95 above 1 second for core reads or 2 seconds for writes for ten minutes. Follow the incident procedure above. Require seven stable days, verified recovery, passing smoke checks and owner approval before expanding. Restart observation for affected flows after material fixes. Review support, costs, onboarding and incidents on day 30.
+
+## Render dev-1 rehearsal
+
+The staging Blueprint follows dev-1 at render-staging.yaml. Keep its database private and its generated credentials separate. Never attach a production environment group. The web service uses HTTP Basic username stage and a Render-generated STAGING_PASSWORD. Only the two health probes accept anonymous requests. Use synthetic data only. Check workspace usage and the free database expiry before each rehearsal.
+
+The staging start command validates the branch and database target, upgrades the schema and runs an in-process HTTPS test-client journey on an empty database. It creates three synthetic accounts with random discarded passwords and one organization called Stage Rehearsal 6. Later boots verify the same completed task and comment exist exactly once. Preserve this organization. If verification fails, investigate the isolated database before retrying. Never reset a populated database to pass this check. Production continues to use run:app.
+
+## Private attachments and rotation
+
+Revision b52da01cf731 adds private_attachment with PostgreSQL row security and no client policies. The application owner handles downloads. Existing Supabase links and profile pictures retain their original permissions. Never assume that changing a database link revokes a public object URL. Inventory and copy old objects, verify bytes and access controls on a restored copy, then separately authorize retiring the originals.
+
+The limit is 5 MiB per file and 64 MiB of private payloads per database. Monitor actual database space separately. Backups now include file contents and must be protected. Downloads always use attachment disposition. Files are not malware scanned. Rehearse restoration before accepting confidential data. Keep the new table on rollback and use a compatible release that recognizes the new revision. Older readiness checks require the previous head.
+
+Rotate the staging SECRET_KEY only on hiveflow-dev1-staging. Redeploy and sign in again. Existing cookies and pending upload receipts become invalid. The staging HTTP password is separate. Never use production secrets on staging.
+
+The Supabase password change requires a coordinated production window. Inventory all database clients, prepare a verified backup and update the hosting secret and local backup connection during the cutover. Confirm fresh connections and readiness, and verify the retired credential is invalid. Avoid copying credentials into logs or tickets.

@@ -134,7 +134,7 @@ def add_discussion_comment(discussion_id):
 @discussions_bp.route('/tasks/<int:task_id>/comment', methods=['POST'])
 @login_required
 def add_task_comment(task_id):
-    task = Task.query.get_or_404(task_id)
+    task = Task.query.options(db.joinedload(Task.project)).filter_by(id=task_id).first_or_404()
 
     # Check access. If it's a team task, check org. If personal, check user_id.
     if task.project_id:
@@ -170,15 +170,19 @@ def add_task_comment(task_id):
             if task.created_by and task.created_by != current_user.id and task.created_by not in notified_users:
                 create_notification(task.created_by, f"{current_user.name or current_user.username} commented on a task you created: {task.title}", url_for('projects.dashboard', project_id=task.project_id))
 
+        project_id = task.project_id
+        if project_id:
+            db.session.flush()
+            payload = {"task_id": task_id, "comment": _comment_to_dict(comment)}
         db.session.commit()
 
-        # Trigger WebSocket event if part of a project
-        if task.project_id:
+        # Commit expires ORM objects. Broadcast the saved values only after success.
+        if project_id:
             broadcast_event(
-                f"private-project-{task.project_id}",
+                f"private-project-{project_id}",
                 "new-task-comment",
-                {'task_id': task.id, 'comment': _comment_to_dict(comment)},
-                failure_desc=f"new-task-comment broadcast failed for task {task.id}",
+                payload,
+                failure_desc=f"new-task-comment broadcast failed for task {task_id}",
             )
 
     # Redirect back to wherever we came from

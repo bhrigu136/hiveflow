@@ -1,0 +1,32 @@
+.start-guide { max-width: 1000px; margin: 0 auto 18px; color: var(--text); }
+.start-guide[open] { border: 1px solid var(--border); background: var(--surface); border-radius: 18px; overflow: hidden; }
+.start-guide summary, .start-steps, .start-actions, .start-controls { display: flex; align-items: center; gap: 10px; }
+.start-guide [hidden] { display: none; }
+.start-guide summary { cursor: pointer; font-weight: 700; font-size: 14px; min-height: 44px; list-style: none; }
+.start-guide summary::-webkit-details-marker { display: none; }
+.start-guide summary svg { width: 19px; color: var(--accent); }
+.start-guide[open] summary { background: var(--surface-hover); padding: 6px 18px; }
+.start-guide[open] summary svg:last-child { transform: rotate(180deg); }
+.start-count { margin-left: auto; color: var(--text-secondary); font-size: 13px; }
+.start-body { padding: clamp(14px,3vw,28px); }
+.start-body h2 { font-size: clamp(21px,3vw,27px); letter-spacing: -.03em; margin: 0; }
+.start-body p { color: var(--text-secondary); font-size: 14px; line-height: 1.5; margin: 6px 0 16px; }
+.start-guide button { background: transparent; font: inherit; font-size: 14px; font-weight: 700; color: var(--text-secondary); border: 0; cursor: pointer; min-height: 44px; }
+.start-steps button { flex: 1; padding: 6px; border: 1px solid var(--border); border-radius: 12px; }
+.start-steps span { color: var(--accent); margin-right: 4px; }
+.start-steps [aria-pressed=true] { background: var(--surface-hover); border-color: var(--accent); color: var(--text); }
+.start-body section { padding: 20px 0; }
+.start-body h3 { font-size: 17px; margin: 0; }
+.start-actions { flex-wrap: wrap; }
+.start-actions .ui-btn { min-height: 44px; }
+.start-controls { border-top: 1px solid var(--border); padding-top: 8px; }
+.start-controls [data-skip] { margin-right: auto; }
+.start-controls [data-next] { color: var(--accent); }
+.start-controls button:disabled { opacity: .5; cursor: default; }
+#new-task { scroll-margin-top: 85px; }
+@media (max-width: 520px) {
+    .start-steps { gap: 5px; }
+    .start-steps button { font-size: 13px; padding: 6px 2px; }
+    .start-steps span { display: block; margin: 0; }
+    .start-actions .ui-btn { width: 100%; }
+}

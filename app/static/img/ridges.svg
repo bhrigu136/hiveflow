@@ -1,0 +1,30 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1440 800" preserveAspectRatio="none">
+  <defs>
+    <linearGradient id="mist" x2="0" y2="1">
+      <stop stop-color="#cbbcfb"/><stop offset="1" stop-color="#f4eaff"/>
+    </linearGradient>
+    <path id="pine" d="M0 0l-10 28 5-2-11 25 8-3-13 27h42L8 48l8 3L5 26l5 2Z"/>
+    <g id="grove">
+      <use href="#pine" y="35"/><use href="#pine" x="25" y="12"/>
+      <use href="#pine" x="44" y="28"/><use href="#pine" x="62"/>
+      <use href="#pine" x="81" y="21"/><use href="#pine" x="105" y="38"/>
+      <path d="M0 95L31 62 68 54 110 94V380H0Z"/>
+    </g>
+  </defs>
+  <circle cx="1207" cy="164" r="68" fill="#fffaf0"/>
+  <path fill="url(#mist)" d="M0 165L65 190 151 123 190 159 214 151 351 250 780 410 1111 227 1160 237 1322 128 1350 147 1440 88V800H0Z"/>
+  <path fill="#e6dcff" d="M151 123L119 181 145 162 172 199 162 155 190 159ZM1322 128L1270 194 1316 161 1315 182 1350 147Z"/>
+  <path fill="#b3a2ed" d="M0 163Q160 204 251 311L787 420 1080 385 1220 272 1292 254 1440 169V800H0Z"/>
+  <path fill="#9885da" d="M0 341L132 259 212 307 550 501H1000L1440 247V800H0Z"/>
+  <path fill="#8171bf" d="M0 279Q241 391 450 593H1150Q1235 421 1440 366V800H0Z"/>
+  <g fill="#5b4b9d">
+    <use href="#grove" x="-35" y="390"/><use href="#grove" x="68" y="435"/><use href="#grove" x="173" y="489"/>
+    <use href="#grove" x="1350" y="410"/><use href="#grove" x="1248" y="471"/><use href="#grove" x="1140" y="519"/>
+    <path d="M0 451L620 781 1440 462V800H0Z"/>
+  </g>
+  <g fill="#40367a" transform="scale(2)">
+    <use href="#grove" x="-26" y="244"/><use href="#grove" x="72" y="293"/>
+    <use href="#grove" x="635" y="248"/><use href="#grove" x="536" y="290"/>
+  </g>
+  <path fill="none" stroke="#675394" stroke-width="3" stroke-linecap="round" d="M224 72q10-1 15 7 4-11 17-12M275 99q6 0 10 5 3-8 11-9M1120 87q9 0 13 6 3-10 12-10"/>
+</svg>

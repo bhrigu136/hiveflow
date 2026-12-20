@@ -1,4 +1,5 @@
 {% from 'components/ui.html' import badge, icon_button, avatar %}
+{% macro task_card(task, token, return_url) %}
 {% set _pv = {'Low': '', 'Medium': 'warning', 'High': 'danger'}.get(task.priority, '') %}
 <div class="kb-card prio-{{ task.priority|lower }}">
     <div class="kb-card-top">
@@ -22,8 +23,8 @@
         <div class="kb-actions">
             {% if can_toggle %}
             <form action="{{ url_for('tasks.toggle_status', task_id=task.id) }}" method="POST" style="margin:0;">
-                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-                <input type="hidden" name="next" value="{{ request.url }}">
+                <input type="hidden" name="csrf_token" value="{{ token }}">
+                <input type="hidden" name="next" value="{{ return_url }}">
                 {% if task.status == 'Pending' %}{{ icon_button('play', type='submit', size='sm', title='Start working') }}
                 {% elif task.status == 'Working' %}{{ icon_button('check', type='submit', size='sm', title='Mark completed') }}
                 {% else %}{{ icon_button('rotate-ccw', type='submit', size='sm', title='Reopen task') }}{% endif %}
@@ -35,17 +36,20 @@
                     data-priority="{{ task.priority }}" data-status="{{ task.status }}" data-assigned="{{ task.assigned_to or '' }}"
                     @click="openEdit($event.currentTarget.dataset)" title="Edit task"><i data-lucide="edit-3"></i></button>
             <form action="{{ url_for('tasks.delete_task', task_id=task.id) }}" method="POST" style="margin:0;" data-confirm="Delete this task? This cannot be undone.">
-                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-                <input type="hidden" name="next" value="{{ request.url }}">
+                <input type="hidden" name="csrf_token" value="{{ token }}">
+                <input type="hidden" name="next" value="{{ return_url }}">
                 {{ icon_button('trash-2', variant='danger', type='submit', size='sm', title='Delete task') }}
             </form>
             {% endif %}
         </div>
     </div>
 
-    <details class="kb-comments">
-        <summary><i data-lucide="message-square"></i> Comments ({{ comments[task.id]|length }})</summary>
+    <details class="kb-comments" id="thread-{{ task.id }}"{% if expanded == task.id %} open{% endif %}>
+        <summary><i data-lucide="message-square"></i> Comments ({{ comment_counts[task.id] }})</summary>
         <div class="kb-comments-body">
+            {% if comment_counts[task.id] > 1 and expanded != task.id %}
+            <a href="{{ url_for('projects.dashboard', project_id=project.id, thread=task.id, _anchor='thread-' ~ task.id, **pages) }}">Show all {{ comment_counts[task.id] }} comments</a>
+            {% endif %}
             {% for comment in comments[task.id] %}
             <div class="kb-comment">
                 <div class="kb-comment-head">
@@ -56,11 +60,12 @@
             </div>
             {% endfor %}
             <form action="{{ url_for('discussions.add_task_comment', task_id=task.id) }}" method="POST" class="kb-comment-form">
-                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-                <input type="hidden" name="next" value="{{ request.url }}">
+                <input type="hidden" name="csrf_token" value="{{ token }}">
+                <input type="hidden" name="next" value="{{ return_url }}">
                 <input type="text" name="content" required placeholder="Write a comment…" class="ui-input">
                 {{ icon_button('send', type='submit', size='sm', title='Post comment') }}
             </form>
         </div>
     </details>
 </div>
+{% endmacro %}

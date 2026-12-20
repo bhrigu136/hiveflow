@@ -11,7 +11,7 @@ import secrets
 import threading
 from datetime import datetime, timezone, timedelta
 
-from flask import request, session, current_app, url_for
+from flask import request, session, current_app, url_for, g
 from flask_login import current_user, logout_user
 
 from app.extensions import db
@@ -260,7 +260,11 @@ def track_request() -> bool:
     if not current_user.is_authenticated:
         return True
     token = session.get(SESSION_KEY)
-    ls = LoginSession.query.filter_by(session_token=token, user_id=current_user.id).first() if token else None
+    loaded = g.pop("loaded_device", None)
+    if loaded and loaded[:2] == (token, current_user.id):
+        ls = loaded[2]
+    else:
+        ls = LoginSession.query.filter_by(session_token=token, user_id=current_user.id).first() if token else None
     if ls is None or ls.revoked:
         # This device was logged out remotely — end the session now.
         session.pop(SESSION_KEY, None)
@@ -268,6 +272,7 @@ def track_request() -> bool:
         return False  # signal: user is no longer logged in
 
     now = datetime.now(timezone.utc)
+    g.verified_device = (token, ls.user_id, ls.id)
     last = ls.last_seen
     if last is not None and last.tzinfo is None:
         last = last.replace(tzinfo=timezone.utc)
@@ -295,20 +300,23 @@ def log_activity(response) -> None:
             return
 
         token = session.get(SESSION_KEY)
-        session_id = None
-        if token:
-            ls = LoginSession.query.filter_by(session_token=token).first()
-            session_id = ls.id if ls else None
+        verified = g.get("verified_device")
+        if verified and token == verified[0] and session.get("_user_id") == str(verified[1]):
+            _, user_id, session_id = verified
+        else:
+            # Login can replace the session during this very request.
+            user_id = current_user.id
+            session_id = (db.session.query(LoginSession.id)
+                          .filter_by(session_token=token, user_id=user_id).scalar()) if token else None
 
-        entry = ActivityLog(
-            user_id=current_user.id,
+        db.session.execute(ActivityLog.__table__.insert(), dict(
+            user_id=user_id,
             session_id=session_id,
             action=_humanize_action(endpoint, request.method),
             method=request.method,
             path=request.path[:255],
             ip_address=get_client_ip(),
-        )
-        db.session.add(entry)
+        ))
         db.session.commit()
     except Exception as e:
         # Activity logging is strictly best-effort — never surface an error to

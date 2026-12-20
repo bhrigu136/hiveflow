@@ -1,0 +1,20 @@
+<section class="client stories" id="examples">
+  <b>HiveFlow for studios &amp; agencies</b>
+  <h1>Who’s doing what <em>after the call?</em></h1>
+  <p>Give each follow-up an owner and track it on one board. Pick a fictional project to try the handoff yourself.</p>
+  <div class="grid">
+    {% for number, category, heading, problem, action in [
+      (1, 'Client onboarding', 'The kickoff just ended.', 'The client wants a weekly review. Everyone remembers the plan, but who sends the brief?', 'Maya shares the brief. Leo schedules the check-in.'),
+      (0, 'Studio launch', 'The site is almost live.', 'The studio has approved the design. Two final checks are buried in a long chat.', 'Maya checks mobile. Leo drafts the announcement.'),
+      (2, 'Product release', 'The beta is over.', 'The release date is set. Who checks the build and who tells customers what changed?', 'Maya verifies the build. Leo publishes the notes.')
+    ] %}
+    <section>
+      <b>0{{ loop.index }} · {{ category }}</b>
+      <h2>{{ heading }}</h2><p>{{ problem }}</p>
+      <p class="assignment">{{ action }}</p>
+      <a href="#demo" data-scenario="{{ number }}">Try {{ category|lower }} →</a>
+    </section>
+    {% endfor %}
+  </div>
+  <small>Simulated notes and tasks. Choosing a project resets demo edits. Use sample data only.</small>
+</section>

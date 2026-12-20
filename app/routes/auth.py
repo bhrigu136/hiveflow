@@ -1,3 +1,7 @@
+import hmac
+import re
+import time
+from sqlalchemy.exc import IntegrityError
 import os
 import secrets
 import requests
@@ -5,7 +9,7 @@ from datetime import datetime, timedelta
 from app.output_safety import local_path
 
 from werkzeug.utils import secure_filename
-from flask import Blueprint, render_template, request, redirect, url_for, flash, current_app, jsonify, session
+from flask import Blueprint, abort, render_template, request, redirect, url_for, flash, current_app, jsonify, session
 from flask_login import login_user, logout_user, login_required, current_user
 from app.models import User, Task, LoginSession, ActivityLog
 from app.extensions import db, limiter
@@ -53,7 +57,7 @@ def _validate_image_upload(file) -> str | None:
     header = file.read(16)
     file.seek(0)
     detected = _detect_image_mime(header)
-    if detected is None:
+    if detected != ('jpeg' if ext == 'jpg' else ext):
         return 'File content does not match an allowed image type.'
     return None
 
@@ -68,7 +72,7 @@ def _upload_to_supabase(file, unique_filename: str) -> str | None:
     supabase_key = os.environ.get('SUPABASE_KEY')
     supabase_bucket = os.environ.get('SUPABASE_STORAGE_BUCKET', 'HiveFlow-assets')
 
-    if not supabase_url or not supabase_key:
+    if not (supabase_url or "").startswith("https://") or not supabase_key:
         return None
 
     supabase_url = supabase_url.rstrip('/')
@@ -82,19 +86,19 @@ def _upload_to_supabase(file, unique_filename: str) -> str | None:
     headers = {
         "Authorization": f"Bearer {supabase_key}",
         "apikey": supabase_key,
-        "Content-Type": file.mimetype or "image/png",
+        "Content-Type": "image/" + _detect_image_mime(file_data[:16]),
         "x-upsert": "true"
     }
 
     try:
-        resp = requests.post(upload_url, headers=headers, data=file_data, timeout=30)
+        resp = requests.post(upload_url, headers=headers, data=file_data, timeout=(3, 10), allow_redirects=False)
         if resp.status_code == 200:
             return f"{supabase_url}/storage/v1/object/public/{supabase_bucket}/{file_path}"
         else:
-            print(f"[SUPABASE UPLOAD ERROR] {resp.status_code}: {resp.text[:300]}")
+            current_app.logger.warning("Profile storage upload status=%s", resp.status_code)
             return None
-    except Exception as e:
-        print(f"[SUPABASE UPLOAD EXCEPTION] {type(e).__name__}: {e}")
+    except requests.RequestException:
+        current_app.logger.warning("Profile storage upload failed")
         return None
 
 
@@ -104,7 +108,7 @@ def _delete_from_supabase(profile_picture_url: str) -> bool:
     supabase_key = os.environ.get('SUPABASE_KEY')
     supabase_bucket = os.environ.get('SUPABASE_STORAGE_BUCKET', 'HiveFlow-assets')
 
-    if not supabase_url or not supabase_key or not profile_picture_url:
+    if not (supabase_url or "").startswith("https://") or not supabase_key or not profile_picture_url:
         return False
 
     supabase_url = supabase_url.rstrip('/')
@@ -114,6 +118,8 @@ def _delete_from_supabase(profile_picture_url: str) -> bool:
         return False
 
     file_path = profile_picture_url[len(prefix):]
+    if not re.fullmatch(rf"profiles/user_{current_user.id}_[a-f0-9]{{16}}[.](jpg|jpeg|png|gif|webp)", file_path):
+        return False
     delete_url = f"{supabase_url}/storage/v1/object/{supabase_bucket}/{file_path}"
 
     headers = {
@@ -122,14 +128,14 @@ def _delete_from_supabase(profile_picture_url: str) -> bool:
     }
 
     try:
-        resp = requests.delete(delete_url, headers=headers, timeout=30)
+        resp = requests.delete(delete_url, headers=headers, timeout=(3, 10), allow_redirects=False)
         if resp.status_code == 200:
             return True
         else:
-            print(f"[SUPABASE DELETE ERROR] {resp.status_code}: {resp.text[:300]}")
+            current_app.logger.warning("Profile storage delete status=%s", resp.status_code)
             return False
-    except Exception as e:
-        print(f"[SUPABASE DELETE EXCEPTION] {type(e).__name__}: {e}")
+    except requests.RequestException:
+        current_app.logger.warning("Profile storage delete failed")
         return False
 
 
@@ -142,7 +148,6 @@ def validate_password(password: str) -> str | None:
     • At least one uppercase letter
     • At least one digit
     """
-    import re
     if len(password) < 8:
         return 'Password must be at least 8 characters.'
     if not re.search(r'[A-Z]', password):
@@ -487,7 +492,7 @@ def _deliver_reset_code(app, email):
     """Run after the redirect is sent so mail latency cannot change the response."""
     with app.app_context():
         try:
-            user = User.query.filter_by(email=email).first()
+            user = User.query.filter_by(email=email).with_for_update().first()
             if user is None:
                 return
             name = user.name or user.username
@@ -557,8 +562,8 @@ def reset_password():
             flash(pw_error, 'danger')
             return redirect(url_for('auth.reset_password'))
 
-        user = User.query.filter_by(email=email).first()
-        if not user or user.reset_code != code:
+        user = User.query.filter_by(email=email).with_for_update().first()
+        if not user or not user.reset_code or not code.isascii() or not hmac.compare_digest(user.reset_code, code):
             flash('Invalid reset code.', 'danger')
             return redirect(url_for('auth.reset_password'))
 
@@ -709,8 +714,93 @@ def theme_update():
 
 # ─── Profile Update ──────────────────────────────────────
 
+def _commit_credentials():
+    """Replace the current device token atomically with the credential change."""
+    user_id = current_user.id
+    token = session[SESSION_KEY]
+    fresh = secrets.token_hex(32)
+    active = LoginSession.query.filter_by(user_id=user_id, revoked=False)
+    if active.filter_by(session_token=token).update({"session_token": fresh}) != 1:
+        db.session.rollback()
+        abort(403)
+    active.filter(LoginSession.session_token != fresh).update(
+        {"revoked": True, "revoked_at": datetime.utcnow()})
+    db.session.commit()
+    session[SESSION_KEY] = fresh
+    session.pop("email_change", None)
+
+
+def _proof(address, code):
+    # Flask cookies are signed but readable. Never place the actual code in one.
+    payload = f"email-change:{current_user.id}:{session[SESSION_KEY]}:{address}:{code}"
+    return hmac.digest(current_app.secret_key.encode(), payload.encode(), "sha256").hex()
+
+
+@auth_bp.post("/change-email")
+@login_required
+@limiter.limit("5 per minute")
+def change_email():
+    target = url_for("auth.profile", _anchor="change-email")
+    action = request.form.get("action")
+    if action == "cancel":
+        session.pop("email_change", None)
+    elif action == "send":
+        address = request.form.get("address", "").strip().lower()
+        if not current_user.check_password(request.form.get("password", "")):
+            flash("Check your current password.", "danger")
+        elif (len(address) > 120 or not re.fullmatch(r"[^@\s,;<>]+@[^@\s,;<>]+[.][^@\s,;<>]+", address)
+              or User.query.filter_by(email=address).first()):
+            flash("Choose a different, valid email address.", "danger")
+        else:
+            code = f"{secrets.randbelow(100000000):08d}"
+            result = send_via_brevo(address, "Confirm your HiveFlow email change",
+                                    f"<p>Your confirmation code is <b>{code}</b>. It expires in 10 minutes.</p>")
+            if result == "sent":
+                session["email_change"] = [address, _proof(address, code), int(time.time()) + 600]
+                flash("Enter the code sent to your new address.", "success")
+            else:
+                flash("Email delivery unavailable. Your address has not changed.", "danger")
+    elif action == "confirm":
+        pending = session.get("email_change")
+        code = request.form.get("code", "").strip()
+        if not pending or pending[2] <= time.time():
+            session.pop("email_change", None)
+            flash("Request a new code. The previous code expired.", "danger")
+        elif not hmac.compare_digest(pending[1], _proof(pending[0], code)):
+            flash("Incorrect code. Check the email and try again.", "danger")
+        else:
+            current_user.email = pending[0]
+            current_user.email_verified = True
+            current_user.email_verify_token = current_user.email_verify_expiry = None
+            current_user.reset_code = current_user.reset_code_expiry = None
+            try:
+                _commit_credentials()
+            except IntegrityError:
+                db.session.rollback()
+                session.pop("email_change", None)
+                flash("Email address unavailable. Try another address.", "danger")
+            else:
+                flash("Email updated. Other devices have been signed out.", "success")
+    return redirect(target)
+
+
+def _retire_picture(previous):
+    if not previous or previous == "default.png":
+        return
+    if previous.startswith("https://"):
+        _delete_from_supabase(previous)
+    elif re.fullmatch(rf"user_{current_user.id}_[a-f0-9]{{16}}[.](jpg|jpeg|png|gif|webp)", previous):
+        try:
+            os.remove(os.path.join(current_app.root_path, "static", "uploads", "profiles", previous))
+        except FileNotFoundError:
+            pass
+        except OSError:
+            current_app.logger.warning("Profile cleanup failed")
+
+
 @auth_bp.route('/profile_update', methods=['POST'])
 @login_required
+@limiter.limit("10 per minute")
 def profile_update():
     name = request.form.get('name', '').strip()
     email = request.form.get('email', '').strip().lower()
@@ -722,10 +812,8 @@ def profile_update():
     # Validate the whole request before touching files or ORM state. The
     # activity logger can commit pending changes even on a redirect.
     if email and email != current_user.email:
-        existing = User.query.filter_by(email=email).first()
-        if existing:
-            flash('Email already in use.', 'danger')
-            return redirect(local_path(request.referrer) or url_for('tasks.view_tasks'))
+        flash("Use Change email to verify your new address.", "danger")
+        return redirect(url_for("auth.profile", _anchor="change-email"))
 
     changing_password = bool(current_password or new_password or confirm_password)
     if changing_password:
@@ -742,17 +830,8 @@ def profile_update():
 
     remove_picture = request.form.get('remove_picture') == 'true'
 
+    previous = current_user.profile_picture
     if remove_picture:
-        if current_user.profile_picture and current_user.profile_picture != 'default.png':
-            if current_user.profile_picture.startswith('http://') or current_user.profile_picture.startswith('https://'):
-                _delete_from_supabase(current_user.profile_picture)
-            else:
-                old_file_path = os.path.join(current_app.root_path, 'static', 'uploads', 'profiles', current_user.profile_picture)
-                if os.path.exists(old_file_path):
-                    try:
-                        os.remove(old_file_path)
-                    except Exception as e:
-                        print(f"[LOCAL DELETE EXCEPTION] {e}")
         current_user.profile_picture = 'default.png'
     else:
         file = request.files.get('profile_picture')
@@ -779,33 +858,11 @@ def profile_update():
             # Try uploading to Supabase first if credentials are set
             cloud_url = _upload_to_supabase(file, unique_filename)
             if cloud_url:
-                # Delete old profile picture if it exists (both cloud or local)
-                if current_user.profile_picture and current_user.profile_picture != 'default.png':
-                    if current_user.profile_picture.startswith('http://') or current_user.profile_picture.startswith('https://'):
-                        _delete_from_supabase(current_user.profile_picture)
-                    else:
-                        old_file_path = os.path.join(current_app.root_path, 'static', 'uploads', 'profiles', current_user.profile_picture)
-                        if os.path.exists(old_file_path):
-                            try:
-                                os.remove(old_file_path)
-                            except Exception as e:
-                                print(f"[LOCAL DELETE EXCEPTION] {e}")
-
                 current_user.profile_picture = cloud_url
+            elif os.getenv("SUPABASE_URL") or current_app.config["ENV_NAME"] == "production":
+                flash("Storage unavailable. Your previous picture is unchanged.", "danger")
+                return redirect(url_for("auth.profile"))
             else:
-                # Fall back to local filesystem storage
-                # Delete old profile picture if it exists (both cloud or local)
-                if current_user.profile_picture and current_user.profile_picture != 'default.png':
-                    if current_user.profile_picture.startswith('http://') or current_user.profile_picture.startswith('https://'):
-                        _delete_from_supabase(current_user.profile_picture)
-                    else:
-                        old_file_path = os.path.join(current_app.root_path, 'static', 'uploads', 'profiles', current_user.profile_picture)
-                        if os.path.exists(old_file_path):
-                            try:
-                                os.remove(old_file_path)
-                            except Exception as e:
-                                print(f"[LOCAL DELETE EXCEPTION] {e}")
-
                 upload_folder = os.path.join(current_app.root_path, 'static', 'uploads', 'profiles')
                 os.makedirs(upload_folder, exist_ok=True)
 
@@ -821,19 +878,18 @@ def profile_update():
     if name:
         current_user.name = name
 
-    if email:
-        current_user.email = email
+    replaced = current_user.profile_picture != previous
     if changing_password:
         current_user.set_password(new_password)
         current_user.reset_code = current_user.reset_code_expiry = None
-        LoginSession.query.filter_by(user_id=current_user.id, revoked=False).filter(
-            LoginSession.session_token != session[SESSION_KEY]).update(
-                {'revoked': True, 'revoked_at': datetime.utcnow()})
+        _commit_credentials()
         flash('Profile and password updated successfully.', 'success')
     else:
+        db.session.commit()
         flash('Profile updated successfully.', 'success')
 
-    db.session.commit()
+    if replaced:
+        _retire_picture(previous)
     return redirect(local_path(request.referrer) or url_for('tasks.view_tasks'))
 
 

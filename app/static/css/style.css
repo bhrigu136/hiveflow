@@ -2599,13 +2599,13 @@ nav a.notif-bell:hover {
     }
 
     /* Hide text labels on narrow mobile, keep icons */
-    nav > a:not(.notif-bell):not(.profile-link):not(.btn-logout) {
+    header nav > a:not(.notif-bell):not(.profile-link):not(.btn-logout) {
         font-size: 0;     /* collapse text */
         gap: 0;
         padding: 8px;
     }
 
-    nav > a:not(.notif-bell):not(.profile-link):not(.btn-logout) i[data-lucide] {
+    header nav > a:not(.notif-bell):not(.profile-link):not(.btn-logout) i[data-lucide] {
         width: 18px !important;
         height: 18px !important;
     }

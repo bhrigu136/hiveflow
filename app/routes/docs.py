@@ -30,10 +30,10 @@ def _is_postgres():
 
 
 def _require_org(slug, min_role=None):
-    org = Organization.query.filter_by(slug=slug).first_or_404()
-    membership = get_membership(org.id)
-    if membership is None:
-        abort(404)  # 404, not 403 — don't reveal the workspace exists
+    org, membership = (db.session.query(Organization, OrgMember)
+                       .join(OrgMember, OrgMember.org_id == Organization.id)
+                       .filter(Organization.slug == slug, OrgMember.user_id == current_user.id)
+                       .first_or_404())
     if min_role == 'Admin' and membership.role != 'Admin':
         abort(403)
     return org, membership
@@ -310,8 +310,8 @@ def search(slug):
     if not q:
         return jsonify({'results': []})
 
-    base = Document.query.filter(Document.org_id == org.id,
-                                 Document.deleted_at.is_(None))
+    base = db.session.query(Document.id, Document.title, Document.content_text).filter(
+        Document.org_id == org.id, Document.deleted_at.is_(None))
     if _is_postgres():
         rows = (base.filter(Document.search_vector.op('@@')(
                     func.plainto_tsquery('english', q)))

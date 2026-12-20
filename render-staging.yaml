@@ -1,0 +1,32 @@
+databases:
+  - name: hiveflow-dev1-db
+    databaseName: hiveflow_dev1
+    user: hiveflow_stage
+    plan: free
+    region: oregon
+    ipAllowList: []
+
+services:
+  - type: web
+    name: hiveflow-dev1-staging
+    runtime: python
+    region: oregon
+    plan: free
+    branch: dev-1
+    autoDeployTrigger: checksPass
+    buildCommand: pip install -r requirements.txt
+    startCommand: python staging.py && gunicorn 'staging:create_staging()'
+    healthCheckPath: /health/ready
+    envVars:
+      - key: SECRET_KEY
+        generateValue: true
+      - key: STAGING_PASSWORD
+        generateValue: true
+      - key: DATABASE_URL
+        fromDatabase:
+          name: hiveflow-dev1-db
+          property: connectionString
+      - key: PYTHON_DOTENV_DISABLED
+        value: "1"
+      - key: SUMMARIZER_ENGINE
+        value: extractive

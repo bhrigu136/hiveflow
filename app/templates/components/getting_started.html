@@ -1,0 +1,46 @@
+{% set steps = [
+    ('Tasks', setup.personal, 'Plan your day', 'Start with one thing you want to finish. Add a due date or priority if it helps.', 'Add a task', url_for('tasks.view_tasks', _anchor='new-task')),
+    ('Planner', setup.plan, 'Build a study routine', 'Choose a template or start from scratch. Your daily plan and progress will appear on Home.', 'Open planner' if setup.plan else 'Create a plan', url_for('tracker.active_planner') if setup.plan else url_for('tracker.create_plan')),
+    ('Teams', setup.team, 'Work with others', 'Create a team and share its invitation privately, or use a code from a teammate. Your personal tasks stay private.', 'View teams' if setup.team else 'Create a team', url_for('orgs.list_orgs') if setup.team else url_for('orgs.create_org'))
+] %}
+{% set completed = setup.personal|int + setup.plan|int + setup.team|int %}
+<link rel="stylesheet" href="{{ url_for('static', filename='css/getting_started.css') }}">
+<details class="start-guide" data-user="{{ current_user.id }}" {% if not completed and not request.args %}open{% endif %}>
+    <summary>
+        <i data-lucide="compass" aria-hidden="true"></i>
+        <span>Getting started</span>
+        <span class="start-count">{{ completed }} of 3</span>
+        <i data-lucide="chevron-down" aria-hidden="true"></i>
+    </summary>
+    <div class="start-body">
+        <h2>{{ 'Welcome to HiveFlow' if not completed else 'Your workspace' }}</h2>
+        <p>Choose what you need. Every step is optional.</p>
+        <div class="start-steps" aria-label="Setup steps" role="group" hidden>
+            {% for label, done, title, hint, action, href in steps %}
+            <button type="button" aria-controls="step-{{ loop.index }}" data-done="{{ done|int }}">
+                <span>{{ '✓' if done else loop.index }}</span> {{ label }}
+            </button>
+            {% endfor %}
+        </div>
+        <div aria-live="polite">
+        {% for label, done, title, hint, action, href in steps %}
+            <section id="step-{{ loop.index }}">
+                <h3>{{ title }}</h3>
+                <p>{{ hint }}</p>
+                <div class="start-actions">
+                    <a class="ui-btn ui-btn--primary" href="{{ href }}">{{ action }}</a>
+                    {% if loop.last %}
+                    <a class="ui-btn ui-btn--secondary" href="{{ url_for('orgs.list_orgs', _anchor='join-team') }}">Join with a code</a>
+                    {% endif %}
+                </div>
+            </section>
+        {% endfor %}
+        </div>
+        <div class="start-controls" hidden>
+            <button type="button" data-skip>Skip tour</button>
+            <button type="button" data-back>Back</button>
+            <button type="button" data-next>Next</button>
+        </div>
+    </div>
+</details>
+<script defer src="{{ url_for('static', filename='js/getting_started.js') }}"></script>
