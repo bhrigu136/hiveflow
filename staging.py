@@ -49,10 +49,14 @@ def create_staging():
 
 if __name__ == "__main__":
     from flask_migrate import upgrade
-    from staging_journey import rehearse
+    from staging_journey import rehearse, rehearse_download
     candidate = create_staging()
     with candidate.app_context():
         upgrade()
-        from app.legacy_attachments import legacy_count
-        print(f"Staging legacy attachment count: {legacy_count()}", flush=True)
+        from app.attachment_audit import storage_report
+        report = storage_report()
+        print("Staging attachment audit:", report, flush=True)
+        if report["status"] == "critical":
+            raise RuntimeError("Check staging attachment integrity or capacity")
     rehearse(candidate, os.environ['STAGING_PASSWORD'])
+    rehearse_download(candidate)
