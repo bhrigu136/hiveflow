@@ -1,0 +1,80 @@
+{% extends "base.html" %}
+{% block title %}Inbox · HiveFlow{% endblock %}
+{% block extra_head %}<link rel="stylesheet" href="{{ url_for('static', filename='css/updates.css') }}">{% endblock %}
+{% block content %}
+<section class="updates">
+  <h1>Inbox &amp; deadlines</h1>
+  <p>Updates for your account · All dates and times in UTC</p>
+  <div class="updates-grid">
+    <section class="updates-card">
+      <nav aria-label="Inbox filters">
+        {% for key, label in [('all','All updates'), ('unread','Unread')] %}
+        <a {% if view == key %}aria-current="page"{% endif %} href="{{ url_for('notifications.inbox', view=key) }}">{{ label }}</a>
+        {% endfor %}
+      </nav>
+      {% if unread_count %}
+      <form method="post" action="{{ url_for('notifications.mark_all_read', next=url_for('notifications.inbox', view=view)) }}">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+        <button class="ui-btn ui-btn--secondary ui-btn--sm">Mark all read</button>
+      </form>
+      {% endif %}
+      {% for item in notices.items %}
+      <form method="post" action="{{ url_for('notifications.mark_read', notification_id=item.id, next=url_for('notifications.inbox', view=view)) }}">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+        <button class="update-row">
+          <small>{% if not item.is_read %}<b>Unread · </b>{% endif %}{{ item.created_at.strftime('%d %b %Y · %H:%M') }}</small>
+          <span>{{ item.message }}</span>
+          <small>{{ 'Open update →' if item.link else 'Mark read' if not item.is_read else 'Read' }}</small>
+        </button>
+      </form>
+      {% else %}
+      <p>{{ 'No unread updates.' if view == 'unread' else 'No updates yet.' }}</p>
+      {% endfor %}
+      {% if notices.has_prev or notices.has_next %}
+      <nav aria-label="Inbox pages">
+        {% if notices.has_prev %}<a href="{{ url_for('notifications.inbox', view=view, page=notices.prev_num) }}">← Newer</a>{% endif %}
+        {% if notices.has_next %}<a href="{{ url_for('notifications.inbox', view=view, page=notices.next_num) }}">Older →</a>{% endif %}
+      </nav>
+      {% endif %}
+    </section>
+    <aside>
+      <section class="updates-card">
+        <h2>Deadline reminders</h2>
+        {% if days == 'off' %}<p>Reminders are off on this browser.</p>
+        {% else %}
+        <p>Personal tasks and work assigned to you. Updated when you open the inbox.</p>
+        {% for item in reminders[:10] %}
+        <a class="update-row" href="{{ url_for('projects.dashboard', project_id=item.project_id) if item.project_id else url_for('tasks.view_tasks', date=item.deadline.isoformat()) }}">
+          <small>{% if item.deadline < today %}<b>Overdue</b>{% elif item.deadline == today %}Due today{% else %}Upcoming{% endif %} · {{ item.deadline.strftime('%d %b %Y') }}</small>
+          <strong>{{ item.title }}</strong>
+          <small>{{ item.name or 'Personal' }}</small>
+        </a>
+        {% else %}<p>No deadlines in this window.</p>{% endfor %}
+        {% if reminders|length > 10 %}<p>Showing the ten earliest deadlines.</p>{% endif %}
+        {% endif %}
+      </section>
+      <details class="updates-card">
+        <summary>Notification preferences</summary>
+        <form method="post" action="{{ url_for('notifications.preferences') }}" class="update-fields">
+          <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+          <label>Deadline reminders
+            <select name="days" class="ui-select">
+              {% for key, label in [('off','Off'),('0','Overdue and today'),('3','Through the next 3 days'),('7','Through the next 7 days')] %}
+              <option value="{{ key }}" {% if days == key %}selected{% endif %}>{{ label }}</option>
+              {% endfor %}
+            </select>
+          </label>
+          <label>Open inbox on
+            <select name="view" class="ui-select">
+              <option value="all">All updates</option>
+              <option value="unread" {% if default == 'unread' %}selected{% endif %}>Unread</option>
+            </select>
+          </label>
+          <small>Saved for your account on this browser. Reminders appear here only.</small>
+          <button class="ui-btn ui-btn--primary">Save preferences</button>
+        </form>
+      </details>
+    </aside>
+  </div>
+</section>
+{% endblock %}

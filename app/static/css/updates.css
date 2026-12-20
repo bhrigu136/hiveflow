@@ -1,0 +1,24 @@
+.updates { max-width: 1024px; margin: auto; color: var(--text); overflow-wrap: anywhere; }
+.updates h1 { margin: 1rem 0 .35rem; }
+.updates h2, .updates summary { font-size: 1.1rem; font-weight: 700; margin: 0; }
+.updates summary { cursor: pointer; }
+.updates p, .updates small { color: var(--text-secondary); line-height: 1.5; }
+.updates p { margin: .5rem 0 1rem; font-size: .92rem; }
+.updates small { font-size: .82rem; }
+.updates b { color: var(--accent); }
+.updates-grid, .updates aside, .update-fields { display: grid; gap: 1rem; align-items: start; }
+.updates-grid { grid-template-columns: minmax(0,1.5fr) minmax(0,1fr); }
+.updates aside, .update-fields { grid-template-columns: minmax(0,1fr); }
+.updates-card { padding: clamp(1rem, 2vw, 1.5rem); border: 1px solid var(--border); border-radius: 14px; background: var(--surface); min-width: 0; }
+.update-fields { margin-top: 1rem; }
+.update-fields :is(select,textarea,input) { width: 100%; min-width: 0; max-width: 100%; margin-top: .4rem; }
+.updates nav { display: flex; flex-wrap: wrap; gap: 1rem; padding: .5rem 0 1rem; }
+.updates nav a { color: var(--text-secondary); text-decoration: none; padding: .45rem 0; }
+.updates nav [aria-current] { color: var(--text); font-weight: 700; border-bottom: 3px solid var(--accent); }
+.updates .update-row { display: grid; grid-template-columns: minmax(0,1fr); gap: .35rem; width: 100%; padding: 1rem .25rem; color: inherit; background: transparent; text-decoration: none; border: none; border-top: 1px solid var(--border); text-align: left; font: inherit; cursor: pointer; overflow-wrap: anywhere; }
+.updates .update-row:hover { background: var(--surface-hover); }
+.updates h2 + .update-row { margin-top: 1rem; }
+@media (max-width: 740px) {
+  .updates-grid { grid-template-columns: minmax(0,1fr); }
+  .updates .ui-btn { min-height: 44px; white-space: normal; }
+}

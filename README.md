@@ -16,6 +16,13 @@ Open **Teams → your team → First team task** to check a handoff. The newest 
 
 For a pilot, record how many people start and finish this journey, elapsed time and the first step where anyone needs help. Ask participants which step was unclear. Use synthetic content and keep identifying information out of the report. The [release roadmap](docs/internal/REFACTORING_ROADMAP.md) lists the remaining rollout checks.
 
+## Follow team updates
+
+- Open **Inbox & deadlines** in the sidebar to browse updates, filter unread items or mark them read. The bell still shows the latest ten updates.
+- Open **Notification preferences** to select the default inbox view and reminder window. Preferences are stored separately per account on this browser for up to 180 days. Deadline reminders are calculated when you open the inbox. They show up to ten open personal or assigned team tasks, earliest deadline first, using UTC dates. They do not send email or push notifications.
+- Select **Activity** on a project board for the latest 30 task, completion, comment and discussion events. The timeline reflects current records, so reopened tasks no longer show as completed.
+- Admins can post a **Team announcement** from Activity. Other team members receive the title in their inbox and can open the discussion to reply. Use a title suitable for everyone on the team. Notifications already delivered can remain in recipients’ inboxes even if they later lose project access.
+
 ## Share a weekly client update
 
 Team admins can open **Teams → your team → Weekly report**. The overview covers all team projects. Select one project and choose **View report** to enable **Download client CSV**. Check the project name and totals before sharing the file. HiveFlow sends nothing automatically.

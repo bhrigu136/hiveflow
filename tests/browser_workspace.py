@@ -127,10 +127,21 @@ def test_workspace_browser(tmp_path, monkeypatch):
             link = comment.input_value().split("(")[1][:-1]
             result = page.request.get(origin + link, max_redirects=0)
             assert result.status == 200 and result.body() == b"sample content"
+            page.goto(origin + "/notifications/")
+            page.locator(".updates summary").click()
+            page.locator(".updates select[name=days]").select_option("off")
+            page.get_by_text("Save preferences", exact=True).click()
+            expect(page.get_by_text("Reminders are off on this browser.")).to_be_visible()
+            page.goto(origin + "/notifications/projects/1/activity")
+            page.locator(".update-fields input[name=title]").fill("Demo review")
+            page.locator(".update-fields textarea").fill("Please check the sample.")
+            page.get_by_text("Post announcement", exact=True).click()
+            expect(page.get_by_text("Please check the sample.", exact=True)).to_be_visible()
             for width in (320, 390, 768, 1024, 1440):
                 page.set_viewport_size({"width": width, "height": 740})
                 page.emulate_media(color_scheme="dark" if width in (320, 768) else "light")
-                for path in ("/tasks?date=all", "/projects/1", "/orgs/alpha", "/orgs/alpha/weekly?project=1"):
+                for path in ("/tasks?date=all", "/projects/1", "/orgs/alpha", "/orgs/alpha/weekly?project=1",
+                             "/notifications/", "/notifications/projects/1/activity"):
                     assert page.goto(origin + path).status == 200
                     assert page.evaluate("document.documentElement.scrollWidth <= innerWidth"), (width, path)
                     if width == 390:
