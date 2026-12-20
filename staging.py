@@ -7,17 +7,18 @@ from werkzeug.wrappers import Request, Response
 
 
 def verify(env):
-    url = urlsplit(env["DATABASE_URL"])
+    url = urlsplit(env.get("DATABASE_URL", ""))
+    if env.get("RENDER_GIT_BRANCH") != "dev-1" or env.get("PYTHON_DOTENV_DISABLED") != "1":
+        raise RuntimeError("Refusing unexpected staging branch or dotenv setting")
+    if len(env.get("STAGING_PASSWORD", "")) < 24:
+        raise RuntimeError("Staging access password missing or too short")
     if not (
-        env.get("RENDER_GIT_BRANCH") == "dev-1"
-        and env.get("PYTHON_DOTENV_DISABLED") == "1"
-        and len(env.get("STAGING_PASSWORD", "")) >= 24
-        and url.scheme in {"postgresql", "postgres"}
+        url.scheme in {"postgresql", "postgres"}
         and url.hostname and url.hostname.startswith("dpg-") and "." not in url.hostname
         and url.username == "hiveflow_stage" and url.path == "/hiveflow_dev1"
         and not url.query
     ):
-        raise RuntimeError("Refusing unexpected staging configuration")
+        raise RuntimeError("Refusing unexpected staging database target")
 
 
 def protect(application, password):
@@ -40,8 +41,19 @@ def protect(application, password):
     return gate
 
 
+def isolate(env):
+    """Only the staging process drops provider credentials, before importing app modules."""
+    verify(env)
+    for key in list(env):
+        if key.startswith(("BREVO_", "MAIL_", "PUSHER_", "GOOGLE_", "SUPABASE_", "GITHUB_",
+                           "SENTRY_", "GEMINI_", "OPENAI_")) or key == "DATABASE_URL_LOCAL":
+            env.pop(key)
+    env["SUMMARIZER_ENGINE"] = "extractive"
+    env["FLASK_ENV"] = "production"
+
+
 def create_staging():
-    verify(os.environ)
+    isolate(os.environ)
     from run import app
     app.wsgi_app = protect(app.wsgi_app, os.environ["STAGING_PASSWORD"])
     return app
@@ -49,8 +61,8 @@ def create_staging():
 
 if __name__ == "__main__":
     from flask_migrate import upgrade
-    from staging_journey import rehearse, rehearse_download
     candidate = create_staging()
+    from staging_journey import rehearse, rehearse_download
     with candidate.app_context():
         upgrade()
         from app.attachment_audit import storage_report
