@@ -6,6 +6,7 @@
   {% set board = url_for('projects.dashboard', project_id=project.id) %}
   <a href="{{ board }}">← {{ project.name }}</a>
   <h1>Project activity</h1>
+  {% if admin %}<p><a href="{{ url_for('portal.manage', project_id=project.id) }}">Client portal</a></p>{% endif %}
   <a href="{{ url_for('notifications.brief', project_id=project.id) }}">View project brief →</a>
   <p>Latest 30 updates · UTC</p>
   <div class="updates-grid">

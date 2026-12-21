@@ -135,6 +135,7 @@ def register_blueprints(app):
     from app.routes.projects import projects_bp
     from app.routes.discussions import discussions_bp
     from app.routes.notifications import notifications_bp
+    from app.routes.portal import portal
     from app.routes.files import files_bp
     from app.routes.realtime import realtime_bp
     from app.routes.meetings import meetings_bp
@@ -145,7 +146,7 @@ def register_blueprints(app):
     from app.routes.github import github_bp
 
     for bp in (auth_bp, tasks_bp, google_bp, orgs_bp, projects_bp,
-               discussions_bp, notifications_bp, files_bp, realtime_bp, meetings_bp,
+               discussions_bp, notifications_bp, portal, files_bp, realtime_bp, meetings_bp,
                tracker_bp, calendar_bp, meeting_intel_bp, docs_bp, github_bp):
         app.register_blueprint(bp)
 

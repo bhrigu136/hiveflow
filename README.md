@@ -377,6 +377,24 @@ Start from `dev-1`, keep each feature change focused and run `python -m pip inst
 <p align="center">
   Built with ☕ and Flask &nbsp;|&nbsp; <strong>HiveFlow</strong>
 </p>
+## Client portal
+
+Project admins can open Activity → Client portal to share a milestone with a
+verified HiveFlow account. Choose a display name and color, then enter the
+milestone and delivery summary. The last report supplies the next branding
+defaults for that project. Check the recipient and summary before sharing.
+
+The recipient gets an in-app notification and can open Inbox → Shared with me.
+The link requires that account. Sharing grants no new team membership. Only
+the published text, branding, date, progress counts and review appear in the
+snapshot. No email is sent. Use the browser print menu for a PDF.
+
+Each snapshot accepts one decision. Requesting changes requires feedback.
+Publish a new snapshot for another review. Revoking stops future access and
+keeps the response in project history while the project and recipient exist.
+It cannot withdraw copies already saved. On restricted staging, share with
+your own verified address to test the flow. Self-reviews are labeled.
+
 ## Client project briefs
 
 Open a project, choose Activity, then View project brief. Current team members can

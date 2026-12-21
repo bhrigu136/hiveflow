@@ -1,0 +1,27 @@
+{% extends "portal/base.html" %}
+{% block body %}
+<header><strong>{{ report.brand }}</strong> <span>{{ report.decision or 'Awaiting review' }}</span></header>
+<small>Milestone · {{ report.created.strftime('%d %b %Y %H:%M UTC') }}</small>
+<h1>{{ report.milestone }}</h1>
+<p class="copy">{{ report.summary }}</p>
+{% if report.total %}
+<h2>{{ report.done }} of {{ report.total }} tasks complete at delivery</h2>
+<progress aria-label="Project completion at delivery" value="{{ report.done }}" max="{{ report.total }}"></progress>
+{% endif %}
+<article>
+{% if report.responded %}
+<h2>Your decision · {{ report.decision }}</h2>
+<p>{{ report.responded.strftime('%d %b %Y %H:%M UTC') }}</p>
+<p class="copy">{{ report.feedback }}</p>
+{% else %}
+<form method="post">
+<h2>Review delivery</h2>
+<p>Choose once. Your decision and feedback will be visible to project administrators.</p>
+<input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+<label>Feedback (required for changes)<textarea name="feedback" maxlength="1500" rows="4" required></textarea></label>
+<button name="decision" value="Approved" formnovalidate>Approve milestone</button>
+<button name="decision" value="Changes requested" class="secondary">Request changes</button>
+</form>
+{% endif %}
+</article>
+{% endblock %}

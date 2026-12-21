@@ -1,0 +1,18 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Client portal · HiveFlow</title>
+<link rel="stylesheet" href="{{ url_for('static', filename='css/brief.css') }}">
+<link rel="stylesheet" href="{{ url_for('static', filename='css/portal.css') }}">
+</head>
+<body class="{{ report.accent if report else 'pine' }}">
+<nav aria-label="Portal navigation">
+{% if project %}<a href="{{ url_for('notifications.activity', project_id=project.id) }}">← Project activity</a>
+{% elif report %}<a href="{{ url_for('portal.index') }}">← Shared with me</a>
+{% else %}<a href="{{ url_for('notifications.inbox') }}">← Inbox</a>{% endif %}
+<span>HiveFlow / Client portal</span>
+</nav>
+<main>{% block body %}{% endblock %}</main>
+</body></html>

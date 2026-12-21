@@ -112,6 +112,24 @@ class Task(db.Model):
     def __repr__(self):
         return f"<Task {self.title} ({self.status})>"
 
+class ClientReport(db.Model):
+    __tablename__ = "client_report"
+    id = db.Column(db.String(32), primary_key=True, default=lambda: secrets.token_hex(16))
+    project_id = db.Column(db.Integer, db.ForeignKey("project.id", ondelete="CASCADE"), nullable=False, index=True)
+    recipient_id = db.Column(db.Integer, db.ForeignKey("user.id", ondelete="CASCADE"), nullable=False, index=True)
+    brand = db.Column(db.String(100), nullable=False)
+    accent = db.Column(db.String(10), nullable=False)
+    milestone = db.Column(db.String(120), nullable=False)
+    summary = db.Column(db.Text, nullable=False)
+    total = db.Column(db.Integer, nullable=False)
+    done = db.Column(db.Integer, nullable=False)
+    created = db.Column(db.DateTime, nullable=False, default=lambda: datetime.now(timezone.utc))
+    decision = db.Column(db.String(24))
+    feedback = db.Column(db.Text)
+    responded = db.Column(db.DateTime)
+    revoked = db.Column(db.DateTime)
+
+
 class Project(db.Model):
     id = db.Column(db.Integer, primary_key=True)
     name = db.Column(db.String(100), nullable=False)
