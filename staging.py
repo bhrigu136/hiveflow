@@ -44,7 +44,15 @@ def protect(application, password):
 def isolate(env):
     """Only the staging process drops provider credentials, before importing app modules."""
     verify(env)
+    allowed = env.get("STAGING_ALLOWED_EMAIL", "").strip().lower()
+    env["STAGING_ALLOWED_EMAIL"] = allowed
+    # Only the sign-in handler can use these. Calendar stays disconnected.
+    for key in ("GOOGLE_CLIENT_ID", "GOOGLE_CLIENT_SECRET"):
+        if allowed and env.get(key):
+            env["STAGING_" + key] = env[key]
     for key in list(env):
+        if allowed and key in {"BREVO_API_KEY", "MAIL_SENDER"}:
+            continue
         if key.startswith(("BREVO_", "MAIL_", "PUSHER_", "GOOGLE_", "SUPABASE_", "GITHUB_",
                            "SENTRY_", "GEMINI_", "OPENAI_")) or key == "DATABASE_URL_LOCAL":
             env.pop(key)
@@ -55,6 +63,8 @@ def isolate(env):
 def create_staging():
     isolate(os.environ)
     from run import app
+    from app.staging_auth import install
+    install(app, os.environ)
     app.wsgi_app = protect(app.wsgi_app, os.environ["STAGING_PASSWORD"])
     return app
 
@@ -62,6 +72,9 @@ def create_staging():
 if __name__ == "__main__":
     from flask_migrate import upgrade
     candidate = create_staging()
+    print("Staging auth configuration: email=%s google=%s" % (
+        all(os.environ.get(k) for k in ("STAGING_ALLOWED_EMAIL", "BREVO_API_KEY", "MAIL_SENDER")),
+        candidate.config["STAGING_GOOGLE_LOGIN"]), flush=True)
     from staging_journey import rehearse, rehearse_download
     with candidate.app_context():
         upgrade()

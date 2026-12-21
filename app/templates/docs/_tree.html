@@ -1,0 +1,15 @@
+{# Recursive page-tree macro. nodes_by_parent maps parent_id -> ordered children. #}
+{% macro render_node(node, nodes_by_parent, current_id, org) %}
+<li class="docs-tree-item">
+    <a href="{{ url_for('docs.view', slug=org.slug, doc_id=node.id) }}"
+       class="docs-tree-link {% if node.id == current_id %}active{% endif %}">
+        <i data-lucide="file-text"></i><span>{{ node.title or 'Untitled' }}</span>
+    </a>
+    {% set kids = nodes_by_parent.get(node.id, []) %}
+    {% if kids %}
+    <ul class="docs-tree-list nested">
+        {% for child in kids %}{{ render_node(child, nodes_by_parent, current_id, org) }}{% endfor %}
+    </ul>
+    {% endif %}
+</li>
+{% endmacro %}

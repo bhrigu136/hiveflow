@@ -27,6 +27,13 @@
         Sign in <i data-lucide="arrow-right"></i>
     </button>
 </form>
+{% if config.STAGING_GOOGLE_LOGIN %}
+<form method="post" action="{{ url_for('stage_google') }}">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <button class="ui-btn ui-btn--secondary ui-btn--lg ui-btn--block">Sign in with Google</button>
+    <p>First register and verify your email on staging.</p>
+</form>
+{% endif %}
 
 <div class="ax-links">
     <a href="{{ url_for('auth.forgot_password') }}">Forgot password?</a>
