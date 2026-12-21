@@ -155,6 +155,9 @@
             {% set recent_notifs = current_user.get_recent_notifications(10) %}
             {% set unread_count = current_user.notifications.filter_by(is_read=False).count() if recent_notifs|length == 10 else recent_notifs|rejectattr('is_read')|list|length %}
             <div class="sidebar-section" style="margin-top:auto;">
+                <a href="{{ url_for('notifications.inbox') }}" class="sidebar-link">
+                    <i data-lucide="inbox"></i><span>Inbox &amp; deadlines</span>
+                </a>
                 <div class="notif-wrapper sidebar-link" style="cursor:pointer;"
                      x-data="{ notifOpen: false }" @click="notifOpen = !notifOpen" @click.outside="notifOpen = false">
                     <i data-lucide="bell"></i>

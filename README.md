@@ -10,7 +10,26 @@ HiveFlow helps teams assign work, discuss it and track completion. [Open the dem
 4. Have the assignee open the project, add a comment and use **Start working**, then **Mark completed**.
 5. Confirm the card appears in **Completed** with the comment intact.
 
+Open **Teams → your team → First team task** to check a handoff. The newest project is selected first. Choose another and select **Check progress** to switch. The six steps reflect current team membership and project data. Assignment, the assignee’s comment and completion must all belong to the same task. If several tasks qualify, the guide shows the furthest along, breaking ties by newest task ID. Reopening or reassigning a task can change the result.
+
+**Give pilot feedback** starts an editable draft. Review it in your email app before sending. HiveFlow does not automatically send the draft or include team details. The checklist does not collect individual analytics.
+
 For a pilot, record how many people start and finish this journey, elapsed time and the first step where anyone needs help. Ask participants which step was unclear. Use synthetic content and keep identifying information out of the report. The [release roadmap](docs/internal/REFACTORING_ROADMAP.md) lists the remaining rollout checks.
+
+## Follow team updates
+
+- Open **Inbox & deadlines** in the sidebar to browse updates, filter unread items or mark them read. The bell still shows the latest ten updates.
+- Open **Notification preferences** to select the default inbox view and reminder window. Preferences are stored separately per account on this browser for up to 180 days. Deadline reminders are calculated when you open the inbox. They show up to ten open personal or assigned team tasks, earliest deadline first, using UTC dates. They do not send email or push notifications.
+- Select **Activity** on a project board for the latest 30 task, completion, comment and discussion events. The timeline reflects current records, so reopened tasks no longer show as completed.
+- Admins can post a **Team announcement** from Activity. Other team members receive the title in their inbox and can open the discussion to reply. Use a title suitable for everyone on the team. Notifications already delivered can remain in recipients’ inboxes even if they later lose project access.
+
+## Share a weekly client update
+
+Team admins can open **Teams → your team → Weekly report**. The overview covers all team projects. Select one project and choose **View report** to enable **Download client CSV**. Check the project name and totals before sharing the file. HiveFlow sends nothing automatically.
+
+- Activity covers the last seven UTC calendar days, including today so far. The comparison covers the preceding seven full days. Counts reflect current records, so reopening a task removes it from its previous completion period.
+- Open, due today and overdue are current counts. Overdue means an unfinished task with a deadline before today. The dashboard links the five oldest overdue items and five most recent completions to their boards.
+- The CSV includes the selected project name, dates and counts. Task titles, comment text, member details and other projects stay out of the file.
 
 ## What's in it
 
@@ -358,3 +377,15 @@ Start from `dev-1`, keep each feature change focused and run `python -m pip inst
 <p align="center">
   Built with ☕ and Flask &nbsp;|&nbsp; <strong>HiveFlow</strong>
 </p>
+## Client project briefs
+
+Open a project, choose Activity, then View project brief. Current team members can
+print a delivery snapshot grouped by UTC due date. Only completed tasks count
+toward progress. Unscheduled tasks count toward the total and cannot be overdue.
+The report excludes task titles, people, comments and attachments.
+
+Admins can customize the display name, accent, logo and client update for the
+current preview. The browser keeps these edits local. Save a PDF before leaving.
+Check the project name and note, and switch off browser headers and footers to
+keep the internal URL off the PDF. Share the reviewed file privately. The link
+requires team access and does not include preview edits.

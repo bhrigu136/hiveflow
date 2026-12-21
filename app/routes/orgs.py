@@ -207,3 +207,92 @@ def analytics_export(slug):
 
     return Response(buf.getvalue(), mimetype='text/csv',
                     headers={'Content-Disposition': f'attachment; filename={org.slug}-analytics.csv'})
+
+
+@orgs_bp.get("/<slug>/pilot")
+@login_required
+def pilot(slug):
+    """Show one team's current progress without collecting visitor events."""
+    from flask import abort
+    from app.models import TaskComment
+
+    org = (Organization.query.join(OrgMember, OrgMember.org_id == Organization.id)
+           .filter(Organization.slug == slug, OrgMember.user_id == current_user.id)
+           .first_or_404())
+    projects = (Project.query.with_entities(Project.id, Project.name)
+                .filter_by(org_id=org.id).order_by(Project.id.desc()).all())
+    project = projects[0] if projects else None
+    if "project" in request.args:
+        selected = request.args["project"]
+        project = next((p for p in projects if str(p.id) == selected), None)
+        if not project:
+            abort(404)
+
+    pair = OrgMember.query.filter_by(org_id=org.id).limit(2).count() == 2
+    task = None
+    if project:
+        assigned = db.and_(
+            Task.assigned_to != db.func.coalesce(Task.created_by, Task.user_id),
+            db.session.query(OrgMember.id).filter(
+                OrgMember.org_id == org.id, OrgMember.user_id == Task.assigned_to
+            ).exists(),
+        )
+        commented = db.session.query(TaskComment.id).filter(
+            TaskComment.task_id == Task.id, TaskComment.created_by == Task.assigned_to
+        ).exists()
+        # Keep assignment, comment and completion on the same task.
+        stage = db.case(
+            (db.and_(assigned, commented, Task.status == "Completed"), 4),
+            (db.and_(assigned, commented), 3),
+            (assigned, 2), else_=1,
+        ).label("stage")
+        task = (db.session.query(Task.title, stage).filter(Task.project_id == project.id)
+                .order_by(stage.desc(), Task.id.desc()).first())
+    steps = [pair, bool(project)] + [bool(task and task.stage >= n) for n in range(1, 5)]
+    response = Response(render_template("orgs/pilot.html", org=org, projects=projects,
+                                        project=project, task=task, steps=steps,
+                                        next_step=next((i for i, done in enumerate(steps) if not done), 6)))
+    response.headers["Cache-Control"] = "private, no-store"
+    return response
+
+
+@orgs_bp.get("/<slug>/weekly", defaults={"export": False})
+@orgs_bp.get("/<slug>/weekly.csv", defaults={"export": True})
+@login_required
+@require_org_admin(by_slug(), redirect_flash(
+    "orgs.dashboard", "Only team admins can view weekly reports.",
+    values=lambda a: {"slug": a.obj.slug}))
+def weekly(slug, export):
+    from flask import abort
+    from app.services.weekly import weekly_summary
+
+    org = g.authz_obj
+    projects = (Project.query.with_entities(Project.id, Project.name)
+                .filter_by(org_id=org.id).order_by(Project.name, Project.id).all())
+    selected = request.args.get("project", "")
+    project = next((item for item in projects if str(item.id) == selected), None)
+    if len(request.args.getlist("project")) > 1 or (selected and not project):
+        abort(404)
+    if export and not project:
+        abort(400)
+    stats = weekly_summary(org.id, project.id if project else None, details=not export)
+    if export:
+        buf = io.StringIO()
+        writer = csv.writer(buf)
+        writer.writerows([
+            ("Project", csv_text(project.name)),
+            ("Period start (UTC)", stats["start"]), ("Through (UTC)", stats["today"]),
+            ("Tasks added", stats["created"]), ("Tasks completed", stats["finished"]),
+            ("Task comments", stats["comments"]), ("Previous period start", stats["previous"]),
+            ("Previous period end", stats["prior_end"]), ("Previous completions", stats["prior"]),
+            ("Open now", stats["open"]), ("Due today", stats["due"]),
+            ("Overdue now", stats["overdue"]), ("Overdue without an assignee", stats["unassigned"]),
+        ])
+        response = Response(buf.getvalue(), mimetype="text/csv")
+        response.headers["Content-Disposition"] = (
+            f'attachment; filename="project-{project.id}-{stats["today"]}.csv"')
+    else:
+        response = Response(render_template("orgs/weekly.html", org=org, projects=projects,
+                                            project=project, stats=stats))
+    response.headers["Cache-Control"] = "private, no-store"
+    return response

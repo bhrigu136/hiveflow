@@ -1,0 +1,39 @@
+{% extends "base.html" %}
+{% block title %}Project activity · HiveFlow{% endblock %}
+{% block extra_head %}<link rel="stylesheet" href="{{ url_for('static', filename='css/updates.css') }}">{% endblock %}
+{% block content %}
+<section class="updates">
+  {% set board = url_for('projects.dashboard', project_id=project.id) %}
+  <a href="{{ board }}">← {{ project.name }}</a>
+  <h1>Project activity</h1>
+  <a href="{{ url_for('notifications.brief', project_id=project.id) }}">View project brief →</a>
+  <p>Latest 30 updates · UTC</p>
+  <div class="updates-grid">
+    <section class="updates-card">
+      <h2>Timeline</h2>
+      {% for event in events %}
+      <a class="update-row" href="{{ url_for('discussions.view_discussion', discussion_id=event.discussion_id) if event.discussion_id else board }}">
+        <small>{{ event.stamp.strftime('%d %b %Y · %H:%M') }}</small>
+        <strong>{{ event.title }}</strong>
+        <small>{{ event.kind }}{% if event.actor %} · {{ event.actor }}{% endif %}</small>
+      </a>
+      {% else %}<p>No activity yet. Add a task or start a discussion.</p>{% endfor %}
+    </section>
+    <aside>
+      {% if admin %}
+      <section class="updates-card">
+        <h2>Team announcement</h2>
+        <p>Everyone in the team can read and reply. Other members receive the title in their inbox.</p>
+        <form class="update-fields" action="{{ url_for('notifications.announce', project_id=project.id) }}" method="post">
+          <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+          <label>Title<input class="ui-input" name="title" maxlength="120" required></label>
+          <label>Message<textarea class="ui-textarea" name="body" maxlength="2000" rows="5" required></textarea></label>
+          <button class="ui-btn ui-btn--primary">Post announcement</button>
+        </form>
+      </section>
+      {% endif %}
+      <a class="ui-btn ui-btn--secondary" href="{{ url_for('discussions.list_discussions', project_id=project.id) }}">Open discussions →</a>
+    </aside>
+  </div>
+</section>
+{% endblock %}
