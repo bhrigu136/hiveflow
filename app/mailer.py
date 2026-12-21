@@ -21,6 +21,12 @@ def send_via_brevo(to_email: str, subject: str, html: str) -> str:
     Render blocks outbound SMTP, so we use HTTPS instead.
     Returns 'sent', 'unconfigured', or 'failed'.
     """
+    if 'STAGING_ALLOWED_EMAIL' in os.environ:
+        allowed = os.environ['STAGING_ALLOWED_EMAIL']
+        if not allowed or to_email.strip().lower() != allowed:
+            return 'unconfigured'
+        to_email = allowed
+        subject = '[HiveFlow staging] ' + subject
     api_key = os.environ.get('BREVO_API_KEY')
     sender = os.environ.get('MAIL_SENDER')
     if not api_key or not sender:
