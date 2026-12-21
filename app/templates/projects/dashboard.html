@@ -38,6 +38,7 @@
             </div>
             {% endif %}
             <a href="{{ url_for('meetings.project_meeting', project_id=project.id) }}" class="ui-btn ui-btn--secondary ui-btn--sm kb-join"><span class="kb-live-dot"></span> Join call</a>
+            {{ button('Activity', variant='secondary', size='sm', icon='activity', href=url_for('notifications.activity', project_id=project.id)) }}
             {{ button('Discussions', variant='secondary', size='sm', icon='message-square', href=url_for('discussions.list_discussions', project_id=project.id)) }}
             {{ button('GitHub', variant='secondary', size='sm', icon='github', href=url_for('github.project_github', project_id=project.id)) }}
             {% if is_admin %}{{ button('Analytics', variant='soft', size='sm', icon='pie-chart', href=url_for('projects.analytics', project_id=project.id)) }}{% endif %}

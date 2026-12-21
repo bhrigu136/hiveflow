@@ -15,7 +15,7 @@
         </div>
     </div>
     <div class="org-head-right">
-        <details class="team-invite">
+        <details class="team-invite" id="invite" {% if request.args.get("invite") == "open" %}open{% endif %}>
             <summary class="ui-btn ui-btn--secondary"><i data-lucide="user-plus"></i> Invite teammates</summary>
             <p>Anyone with this code can join. Share it privately.</p>
             <button type="button" class="invite-chip" data-copy-code>
@@ -40,11 +40,17 @@
             {{ button('Team Docs', variant='secondary', size='sm', icon='book-open', href=url_for('docs.index', slug=org.slug)) }}
             {{ button('Calendar', variant='secondary', size='sm', icon='calendar-days', href=url_for('calendar.my_calendar', team=org.slug)) }}
             {% if membership.role == 'Admin' %}
+            {{ button('Weekly report', variant='secondary', size='sm', icon='calendar-range', href=url_for('orgs.weekly', slug=org.slug, export=False)) }}
             {{ button('Analytics', variant='primary', size='sm', icon='bar-chart-2', href=url_for('orgs.analytics', slug=org.slug)) }}
             {% endif %}
         </div>
     </div>
 </div>
+
+<a class="ui-card ui-card--link ui-card--sm" style="display:block;margin-bottom:var(--space-4);overflow-wrap:anywhere" href="{{ url_for('orgs.pilot', slug=org.slug) }}">
+    <strong>First team task →</strong>
+    <span>Follow the pilot checklist from invitation to completion.</span>
+</a>
 
 <div class="org-grid">
     <!-- Projects -->

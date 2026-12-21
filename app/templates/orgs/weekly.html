@@ -1,0 +1,63 @@
+{% extends "base.html" %}
+{% block title %}Weekly report · {{ org.name }}{% endblock %}
+{% block extra_head %}<link rel="stylesheet" href="{{ url_for('static', filename='css/weekly.css') }}">{% endblock %}
+{% block content %}
+<section class="weekly">
+  <a href="{{ url_for('orgs.dashboard', slug=org.slug) }}">← {{ org.name }}</a>
+  <h1>Weekly report</h1>
+  <p>{{ stats.start.strftime('%d %b %Y') }} – {{ stats.today.strftime('%d %b %Y') }} · UTC, including today so far</p>
+  <form method="get">
+    <label for="report-project">Project</label>
+    <select class="ui-select" name="project" id="report-project">
+      <option value="">All projects</option>
+      {% for item in projects %}
+      <option value="{{ item.id }}" {% if item == project %}selected{% endif %}>{{ item.name }}</option>
+      {% endfor %}
+    </select>
+    <button class="ui-btn ui-btn--secondary">View report</button>
+  </form>
+  <section class="weekly-summary">
+    <h2>{{ project.name if project else 'All team projects' }}</h2>
+    <dl>
+      {% for label, count in [('Tasks added', stats.created), ('Completed', stats.finished), ('Task comments', stats.comments), ('Open now', stats.open)] %}
+      <div><dt>{{ label }}</dt><dd>{{ count }}</dd></div>
+      {% endfor %}
+    </dl>
+    {% set delta = stats.finished - stats.prior %}
+    <p>{{ stats.prior }} completed in the previous seven days ({{ stats.previous.strftime('%d %b') }} – {{ stats.prior_end.strftime('%d %b') }}).
+      {% if delta %}{{ delta|abs }} {{ 'more' if delta > 0 else 'fewer' }} this period.{% else %}No change.{% endif %}
+      Reopened tasks leave the completed count.</p>
+    {% if project %}
+    <a class="ui-btn ui-btn--primary" href="{{ url_for('orgs.weekly', slug=org.slug, export=True, project=project.id) }}">Download client CSV ↓</a>
+    <p>Includes this project’s name, dates and totals only. Review before sharing.</p>
+    {% elif projects %}
+    <p>Choose one project and select View report to download its client CSV.</p>
+    {% else %}
+    <a href="{{ url_for('projects.create_project', org_slug=org.slug) }}">Create your first project →</a>
+    {% endif %}
+  </section>
+  <div class="weekly-columns">
+    <section>
+      <h2>Overdue · {{ stats.overdue }}</h2>
+      <p>{{ stats.unassigned }} overdue without an assignee · {{ stats.due }} due today</p>
+      {% if stats.overdue > 5 %}<p>Showing the five oldest deadlines.</p>{% endif %}
+      {% for item in stats.late %}
+      <a href="{{ url_for('projects.dashboard', project_id=item.project_id) }}">
+        <strong>{{ item.title }}</strong>
+        {% set days = (stats.today - item.deadline).days %}
+        <span>{{ item.project }} · {{ days }} day{{ 's' if days != 1 }} late{% if not item.assigned_to %} · Unassigned{% endif %}</span>
+      </a>
+      {% else %}<p>No overdue tasks.</p>{% endfor %}
+    </section>
+    <section>
+      <h2>Recently completed</h2>
+      <p>Up to five tasks finished this period.</p>
+      {% for item in stats.recent %}
+      <a href="{{ url_for('projects.dashboard', project_id=item.project_id) }}">
+        <strong>{{ item.title }}</strong><span>{{ item.project }} · {{ item.completed_at.strftime('%d %b') }}</span>
+      </a>
+      {% else %}<p>No tasks completed this period.</p>{% endfor %}
+    </section>
+  </div>
+</section>
+{% endblock %}

@@ -1,0 +1,21 @@
+.weekly { max-width: 960px; margin: auto; color: var(--text); overflow-wrap: anywhere; }
+.weekly h1 { margin: 1rem 0 .3rem; }
+.weekly h2 { margin: 0; font-size: 1.15rem; }
+.weekly p, .weekly dt, .weekly-columns span { color: var(--text-secondary); font-size: .9rem; line-height: 1.55; }
+.weekly p { margin: .5rem 0 1rem; }
+.weekly form, .weekly dl, .weekly-columns { display: grid; gap: 1rem; margin: 1rem 0; }
+.weekly form { grid-template-columns: auto minmax(0,1fr) auto; align-items: center; }
+.weekly select { min-width: 0; width: 100%; }
+.weekly dl { grid-template-columns: repeat(4,minmax(0,1fr)); }
+.weekly dl div { border-left: 3px solid var(--accent); padding-left: .8rem; }
+.weekly dd { margin: 0; font-size: 1.6rem; font-weight: 700; }
+.weekly-summary, .weekly-columns section { padding: clamp(1rem,3vw,1.6rem); border: 1px solid var(--border); background: var(--surface); border-radius: 14px; }
+.weekly-columns { grid-template-columns: repeat(2,minmax(0,1fr)); }
+.weekly-columns a { display: grid; gap: .3rem; padding: .9rem 0; border-top: 1px solid var(--border); text-decoration: none; color: inherit; }
+.weekly-columns a:hover strong { text-decoration: underline; }
+.weekly-summary > :last-child { margin-bottom: 0; }
+@media (max-width: 680px) {
+  .weekly dl { grid-template-columns: repeat(2,minmax(0,1fr)); }
+  .weekly form, .weekly-columns { grid-template-columns: minmax(0,1fr); gap: .65rem; }
+  .weekly .ui-btn { width: 100%; min-height: 44px; white-space: normal; }
+}

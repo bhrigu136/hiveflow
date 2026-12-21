@@ -198,6 +198,8 @@ def create_app(config_object=None):
 
     from app.operations import register_operations
     register_operations(app)
+    from app.attachment_audit import register_storage_check
+    register_storage_check(app)
     register_extensions(app)
     register_jinja_globals(app)
     register_hooks(app)

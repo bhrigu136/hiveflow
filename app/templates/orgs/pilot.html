@@ -1,0 +1,54 @@
+{% extends "base.html" %}
+{% block title %}First team task · HiveFlow{% endblock %}
+{% block content %}
+{% set team_url = url_for('orgs.dashboard', slug=org.slug) %}
+{% set board = url_for('projects.dashboard', project_id=project.id) if project else team_url %}
+{% set actions = [
+    ('Invite a teammate', 'Share the invitation privately. Ask one teammate to join with the code.', 'Get invitation', url_for('orgs.dashboard', slug=org.slug, invite='open', _anchor='invite')),
+    ('Choose a project', 'Create a small practice project. Try “Launch rehearsal”.', 'Create project', url_for('projects.create_project', org_slug=org.slug)),
+    ('Add a task', 'Open the board and add “Review the sample brief”. Use fictional details.', 'Open board', board),
+    ('Assign it to a teammate', 'Choose someone other than the task creator. You can also assign a new task when you add it.', 'Open board', board),
+    ('Get an update', 'Ask the assigned teammate to comment on the task. A short update such as “Brief reviewed” is enough.', 'Open board', board),
+    ('Finish the task', 'Ask the assignee to start work and mark the same task completed.', 'Open board', board),
+    ('Pilot complete', 'You handed off a task, received an update and finished the work. Share what helped and what slowed you down.', 'Review board', board)
+] %}
+{% set title, hint, action, href = actions[next_step] %}
+<link rel="stylesheet" href="{{ url_for('static', filename='css/pilot.css') }}">
+<section class="pilot">
+  <a href="{{ team_url }}">← {{ org.name }}</a>
+  <h1>First team task</h1>
+  <p>Try a handoff with one teammate. Use sample content and keep client information out of the pilot.</p>
+  {% if projects %}
+  <form method="get">
+    <label for="pilot-project">Project</label>
+    <select class="ui-select" name="project" id="pilot-project">
+      {% for item in projects %}<option value="{{ item.id }}" {% if item.id == project.id %}selected{% endif %}>{{ item.name }}</option>{% endfor %}
+    </select>
+    <button class="ui-btn ui-btn--secondary">Check progress</button>
+  </form>
+  {% endif %}
+  <div class="pilot-layout">
+    <div class="ui-card">
+      <strong>{{ steps|sum }} of 6 steps complete</strong>
+      <progress aria-label="Pilot progress" max="6" value="{{ steps|sum }}"></progress>
+      <ol>
+        {% for done in steps %}
+        <li {% if loop.index0 == next_step %}aria-current="step"{% endif %}>
+          <span aria-hidden="true">{{ '✓' if done else loop.index }}</span>
+          {{ actions[loop.index0][0] }}{% if done %}<small>Done</small>{% endif %}
+        </li>
+        {% endfor %}
+      </ol>
+    </div>
+    <div class="ui-card">
+      <small>{{ 'FINISHED' if next_step == 6 else 'NEXT STEP' }}</small>
+      <h2>{{ title }}</h2>
+      <p>{{ hint }}</p>
+      {% if task %}<p>Task furthest along<br><strong>{{ task.title }}</strong></p>{% endif %}
+      <a class="ui-btn ui-btn--primary" href="{{ href }}">{{ action }} →</a>
+      <p>Return here to refresh your progress. Reopening work or changing the assignee can change the result.</p>
+    </div>
+  </div>
+  <p><a href="{{ url_for('tasks.clients', page='contact', pilot='yes') }}">Give pilot feedback →</a> Review your draft before sending. No project or task details are included.</p>
+</section>
+{% endblock %}

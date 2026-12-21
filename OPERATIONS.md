@@ -60,3 +60,31 @@ The limit is 5 MiB per file and 64 MiB of private payloads per database. Monitor
 Rotate the staging SECRET_KEY only on hiveflow-dev1-staging. Redeploy and sign in again. Existing cookies and pending upload receipts become invalid. The staging HTTP password is separate. Never use production secrets on staging.
 
 The Supabase password change requires a coordinated production window. Inventory all database clients, prepare a verified backup and update the hosting secret and local backup connection during the cutover. Confirm fresh connections and readiness, and verify the retired credential is invalid. Avoid copying credentials into logs or tickets.
+
+## Private attachment checks after a release
+
+Run the following command in an application environment connected to the intended
+database after migrations. It reads metadata and byte lengths in one query.
+It prints aggregate JSON only. It does not download files or change records.
+
+```sh
+python -m flask --app run:app attachment-audit
+```
+
+| Exit | Meaning | Operator action |
+| --- | --- | --- |
+| 0 | Consistent records and less than 80% of the application quota used | Record the result with the release. |
+| 1 | Legacy links remain or usage is at least 80% | Review legacy links against CUTOVER.md and plan capacity before further uploads. |
+| 2 | Missing or orphaned payloads, mismatched links or byte counts, empty payloads, or a full quota | Pause rollout and compare affected records against a verified backup. Never delete files to clear an alert. |
+
+Treat command errors or missing JSON as an incomplete check. The report measures
+the application quota only. A same-size file change needs separate checksum
+verification. The audit cannot confirm whether old links still work on a CDN.
+
+On dev-1, staging logs this report after schema upgrade. Critical results stop
+startup. The staging rehearsal then checks the download view using a synthetic
+project file, verifies member access and private response headers, rejects
+outsiders and anonymous requests, and rolls back the probe. It runs again on
+restart. The check uses local request contexts and does not send file content
+to external services. Check the staging health endpoints and compare the
+X-Staging-Revision header on /health/live with the expected commit separately.

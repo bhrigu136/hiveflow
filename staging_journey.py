@@ -89,3 +89,54 @@ def rehearse(app, password):
     with app.app_context():
         inspect_marker()
     print("Staging synthetic team journey passed", flush=True)
+
+
+def rehearse_download(app):
+    """Exercise the download view and its authorization on a rolled-back marker."""
+    from flask_login import login_user
+    from werkzeug.exceptions import Forbidden, Unauthorized
+    from app.models import FileAttachment, PrivateAttachment
+    from app.routes.files import download
+
+    with app.app_context():
+        inspect_marker()
+        org = Organization.query.filter_by(slug=SLUG).one()
+        project = Project.query.filter_by(org_id=org.id).one()
+        member = User.query.filter_by(username="stage6member").one()
+        outsider = User.query.filter_by(username="stage6other").one()
+        token = secrets.token_hex(24)
+        data = b"HiveFlow staging probe"
+        path = "/api/files/" + token
+        try:
+            marker = FileAttachment(filename="probe.txt", file_url=path, file_size=len(data),
+                                    uploaded_by=member.id, project_id=project.id)
+            db.session.add(marker)
+            db.session.flush()
+            db.session.add(PrivateAttachment(token=token, attachment_id=marker.id, payload=data))
+            db.session.flush()
+            with app.test_request_context(path):
+                try:
+                    denied = download(token)
+                except Unauthorized:
+                    pass
+                else:
+                    require(denied.status_code in (302, 401), "anonymous download")
+                require(login_user(member), "member session")
+                response = download(token)
+                response.direct_passthrough = False
+                require(response.status_code == 200 and response.get_data() == data
+                        and response.cache_control.no_store and response.cache_control.private
+                        and response.headers["Content-Disposition"].startswith("attachment"),
+                        "member download")
+                require(login_user(outsider), "outsider session")
+                try:
+                    download(token)
+                except Forbidden:
+                    pass
+                else:
+                    raise RuntimeError("Staging rehearsal failed at outsider download")
+        finally:
+            db.session.rollback()
+        require(db.session.get(PrivateAttachment, token) is None
+                and FileAttachment.query.filter_by(file_url=path).first() is None, "probe rollback")
+    print("Staging private download checks passed and rolled back", flush=True)

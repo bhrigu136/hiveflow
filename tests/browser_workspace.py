@@ -103,6 +103,12 @@ def test_workspace_browser(tmp_path, monkeypatch):
                 "Join Alpha on HiveFlow. Sign in, open Teams and paste this code under Join an existing team.\nALPHA"
             )
             page.screenshot(path=str(tmp_path / "invite.png"))
+            page.locator('a[href="/orgs/alpha/pilot"]').click()
+            expect(page.locator(".pilot progress")).to_have_attribute("value", "3")
+            assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
+            page.locator(".pilot").get_by_text("Give pilot feedback", exact=False).click()
+            expect(page.locator("#topic")).to_have_value("Product feedback")
+            assert "ALPHA" not in page.locator("#message").input_value()
             page.goto(origin + "/tasks")
             expect(guide.locator(".start-count")).to_have_text("1 of 3")
             # Isolate the second user from late session cookies on the first page.
@@ -121,10 +127,43 @@ def test_workspace_browser(tmp_path, monkeypatch):
             link = comment.input_value().split("(")[1][:-1]
             result = page.request.get(origin + link, max_redirects=0)
             assert result.status == 200 and result.body() == b"sample content"
+            page.goto(origin + "/notifications/")
+            page.locator(".updates summary").click()
+            page.locator(".updates select[name=days]").select_option("off")
+            page.get_by_text("Save preferences", exact=True).click()
+            expect(page.get_by_text("Reminders are off on this browser.")).to_be_visible()
+            page.goto(origin + "/notifications/projects/1/activity")
+            page.locator(".update-fields input[name=title]").fill("Demo review")
+            page.locator(".update-fields textarea").fill("Please check the sample.")
+            page.get_by_text("Post announcement", exact=True).click()
+            expect(page.get_by_text("Please check the sample.", exact=True)).to_be_visible()
+            page.goto(origin + "/notifications/projects/1/activity")
+            page.get_by_text("View project brief", exact=False).click()
+            page.locator("summary").click()
+            page.locator("#brand").fill("Example Studio")
+            page.locator("#accent").select_option("ocean")
+            page.locator("#update").fill("<b>Ready</b>")
+            expect(page.locator("#name")).to_have_text("Example Studio")
+            expect(page.locator("#note")).to_have_text("<b>Ready</b>")
+            page.locator("#logo").set_input_files({
+                "name": "sample.png", "mimeType": "image/png", "buffer": page.screenshot()
+            })
+            expect(page.locator("#mark")).to_be_visible()
+            page.emulate_media(media="print")
+            expect(page.locator("details")).to_be_hidden()
+            expect(page.locator("main")).to_be_visible()
+            page.emulate_media(media="screen")
+            page.get_by_text("Reset preview").click()
+            expect(page.locator("#mark")).to_be_hidden()
+            expect(page.locator("#name")).to_have_text("Alpha")
             for width in (320, 390, 768, 1024, 1440):
                 page.set_viewport_size({"width": width, "height": 740})
+                page.goto(origin + "/notifications/projects/1/brief")
+                page.locator("summary").click()
+                assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
                 page.emulate_media(color_scheme="dark" if width in (320, 768) else "light")
-                for path in ("/tasks?date=all", "/projects/1", "/orgs/alpha"):
+                for path in ("/tasks?date=all", "/projects/1", "/orgs/alpha", "/orgs/alpha/weekly?project=1",
+                             "/notifications/", "/notifications/projects/1/activity"):
                     assert page.goto(origin + path).status == 200
                     assert page.evaluate("document.documentElement.scrollWidth <= innerWidth"), (width, path)
                     if width == 390:
