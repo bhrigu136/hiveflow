@@ -1,0 +1,51 @@
+{% extends "portal/base.html" %}
+{% block body %}
+{% if project %}
+<small>Client portal</small>
+<h1>{{ project.name }}</h1>
+<details {% if not page.total %}open{% endif %}>
+<summary>Share a milestone</summary>
+<p>One verified account will receive an inbox notification. The report includes only the details below and current task counts. Use your own email for a test.</p>
+<form method="post" action="{{ url_for('portal.publish', project_id=project.id) }}">
+<input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+<label>Recipient email<input type="email" name="email" maxlength="254" required></label>
+<label>Display name<input name="brand" maxlength="100" required value="{{ latest.brand if latest else project.organization.name }}"></label>
+<label>Brand color<select name="accent">
+{% for color in ['pine','ocean','plum'] %}<option value="{{ color }}" {% if latest and latest.accent == color %}selected{% endif %}>{{ color|title }}</option>{% endfor %}
+</select></label>
+<label>Milestone<input name="milestone" maxlength="120" required placeholder="Homepage design"></label>
+<label>Delivery summary<textarea name="summary" rows="5" maxlength="2000" required placeholder="What changed and what should the client review?"></textarea></label>
+<button>Share for review</button>
+</form>
+</details>
+<h2>Review history</h2>
+{% else %}
+<small>Client portal</small><h1>Shared with me</h1>
+<p>Open a milestone to review delivery and send your decision.</p>
+{% endif %}
+{% for item in page.items %}
+<article>
+<small>{{ item.brand }} · {{ item.created.strftime('%d %b %Y') }}</small>
+<h2>{{ item.milestone }}</h2>
+<strong>{{ item.decision or 'Awaiting review' }}{% if item.revoked %} · Access revoked{% endif %}</strong>
+{% if project %}
+<p>{{ recipients[item.recipient_id] }}{% if item.recipient_id == current_user.id %} · Self-review{% endif %}</p>
+<details><summary>View snapshot and feedback</summary>
+<p class="copy">{{ item.summary }}</p><p>{{ item.done }} of {{ item.total }} tasks completed</p>
+{% if item.responded %}<p>Reviewed {{ item.responded.strftime('%d %b %Y %H:%M UTC') }}</p><p class="copy">{{ item.feedback }}</p>{% endif %}
+</details>
+{% if not item.revoked %}
+<p>Private link for the recipient</p>
+<input readonly aria-label="Private report link" value="{{ url_for('portal.review', key=item.id, _external=True) }}">
+<form method="post" action="{{ url_for('portal.revoke', project_id=project.id, key=item.id) }}">
+<input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><button class="secondary">Revoke access</button>
+</form>
+{% endif %}
+{% else %}<p><a href="{{ url_for('portal.review', key=item.id) }}">Open report →</a></p>{% endif %}
+</article>
+{% else %}<p>No milestones shared yet.</p>{% endfor %}
+<nav aria-label="Pages">
+{% if page.has_prev %}<a href="?page={{ page.prev_num }}">Previous</a>{% endif %}
+{% if page.has_next %}<a href="?page={{ page.next_num }}">Next</a>{% endif %}
+</nav>
+{% endblock %}

@@ -1,0 +1,9 @@
+article { margin:1.5rem 0; border-top:1px solid #cbd9df; padding-top:1.25rem }
+details { background:#f4f7f9; box-shadow:none }
+article strong, header span { display:inline-block; color:var(--ink); border:1px solid; padding:.25rem .65rem; border-radius:2rem; font-size:.85rem }
+.copy { white-space:pre-wrap; line-height:1.7 }
+button { margin:.25rem 0; font-weight:600 }
+.secondary { border:1px solid var(--ink); color:var(--ink); background:white }
+:focus-visible { outline:3px solid #3273ba; outline-offset:3px }
+@media (max-width:480px) { button { width:100% } }
+@media print { form,input { display:none } }
