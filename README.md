@@ -377,3 +377,15 @@ Start from `dev-1`, keep each feature change focused and run `python -m pip inst
 <p align="center">
   Built with ☕ and Flask &nbsp;|&nbsp; <strong>HiveFlow</strong>
 </p>
+## Client project briefs
+
+Open a project, choose Activity, then View project brief. Current team members can
+print a delivery snapshot grouped by UTC due date. Only completed tasks count
+toward progress. Unscheduled tasks count toward the total and cannot be overdue.
+The report excludes task titles, people, comments and attachments.
+
+Admins can customize the display name, accent, logo and client update for the
+current preview. The browser keeps these edits local. Save a PDF before leaving.
+Check the project name and note, and switch off browser headers and footers to
+keep the internal URL off the PDF. Share the reviewed file privately. The link
+requires team access and does not include preview edits.

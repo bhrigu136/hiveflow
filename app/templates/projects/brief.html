@@ -1,0 +1,52 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Project brief · {{ project.name }}</title>
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/brief.css') }}">
+  <script defer src="{{ url_for('static', filename='js/brief.js') }}"></script>
+</head>
+<body>
+<nav aria-label="Report actions">
+  <a href="{{ url_for('notifications.activity', project_id=project.id) }}">← Activity</a>
+  <button id="print">Print / Save PDF</button>
+</nav>
+{% if admin %}
+<details>
+  <summary>Customize client copy</summary>
+  <p>Edits last until you leave this page. Your logo stays on this device. Review the preview before sharing.</p>
+  <form autocomplete="off">
+    <label>Display name<input id="brand" maxlength="100" value="{{ project.organization.name }}"></label>
+    <label>Accent<select id="accent"><option value="pine">Pine</option><option value="ocean">Ocean</option><option value="plum">Plum</option></select></label>
+    <label>Logo (PNG or JPEG, up to 1 MB)<input type="file" accept="image/png,image/jpeg" id="logo"></label>
+    <span role="alert"></span>
+    <label>Client update<textarea id="update" rows="3" maxlength="600"></textarea></label>
+    <button type="reset">Reset preview</button>
+  </form>
+</details>
+{% endif %}
+<main>
+  <header><img hidden alt="" id="mark"><strong id="name">{{ project.organization.name }}</strong></header>
+  <small>Project brief · {{ today.strftime('%d %b %Y') }} UTC</small>
+  <h1>{{ project.name }}</h1>
+  <p id="note"></p>
+  {% if total %}
+  <h2>{{ done }} of {{ total }} tasks complete</h2>
+  <progress aria-label="Delivery progress" value="{{ done }}" max="{{ total }}"></progress>
+  <p>{{ total - done }} remaining · {{ late }} overdue</p>
+  <table>
+    <caption>Delivery schedule</caption>
+    <thead><tr><th>Due date</th><th>Complete</th><th>Status</th></tr></thead>
+    <tbody>
+    {% for day, count, complete in rows %}
+      <tr><th scope="row">{{ day.strftime('%d %b %Y') if day else 'Unscheduled' }}</th>
+        <td>{{ complete }} / {{ count }}</td>
+        <td>{% if complete == count %}Complete{% elif not day %}Open{% elif day < today %}Overdue{% elif day == today %}Due today{% else %}Upcoming{% endif %}</td></tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  {% else %}<p>No tasks scheduled yet.</p>{% endif %}
+</main>
+</body>
+</html>

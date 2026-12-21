@@ -104,6 +104,25 @@ def activity(project_id):
                     events=project_events(project.id))
 
 
+@notifications_bp.get("/projects/<int:project_id>/brief")
+@login_required
+def brief(project_id):
+    from sqlalchemy import case, func
+
+    project, role = _project_access(project_id)
+    today = datetime.now(timezone.utc).date()
+    # Aggregate by delivery date so internal task titles never reach the client copy.
+    rows = (db.session.query(Task.deadline, func.count(Task.id),
+                             func.sum(case((Task.status == "Completed", 1), else_=0)))
+            .filter(Task.project_id == project.id)
+            .group_by(Task.deadline).order_by(Task.deadline.asc().nullslast()).all())
+    total = sum(count for _, count, _ in rows)
+    done = sum(complete for _, _, complete in rows)
+    late = sum(count - complete for day, count, complete in rows if day and day < today)
+    return _private("projects/brief.html", project=project, admin=role == "Admin",
+                    today=today, rows=rows, total=total, done=done, late=late)
+
+
 @notifications_bp.post("/projects/<int:project_id>/announce")
 @login_required
 @limiter.limit("10 per minute")
