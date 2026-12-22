@@ -1,0 +1,55 @@
+.delivery {
+    max-width: 1120px;
+    margin: auto;
+    display: grid;
+    gap: 18px;
+    color: var(--text);
+    overflow-wrap: anywhere;
+}
+.delivery :is(header,form,.dp-line) {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 12px;
+}
+.delivery form { align-items: end; justify-content: start; margin-block: 14px; }
+.delivery h1 { font-size: clamp(1.7rem,4vw,2.5rem); letter-spacing: -.04em; }
+.delivery h2 { font-size: 1.15rem; margin: 0 0 10px; }
+.delivery .dp-grid { display:grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap:18px; }
+.delivery article {
+    background:var(--surface);
+    border:1px solid var(--border-strong);
+    border-radius:20px;
+    padding:clamp(16px,3vw,28px);
+    min-width:0;
+}
+.delivery .dp-hero { background:linear-gradient(120deg,var(--accent-soft),transparent),var(--surface); }
+.delivery strong { display:block; font-size:2rem; letter-spacing:-.04em; margin:6px 0; }
+.delivery small { font-weight:700; text-transform:uppercase; letter-spacing:.09em; }
+.delivery :is(small,p,.dp-line span) { color:var(--text-secondary); }
+.delivery progress { width:100%; height:9px; accent-color:var(--accent); margin:8px 0 14px; }
+.delivery :is(summary,a) { color:var(--text); cursor:pointer; font-weight:600; }
+.delivery summary { padding:10px 0; }
+.delivery :is(a,summary):hover { text-decoration:underline; text-decoration-color:var(--accent); }
+.delivery .dp-item { border-top:1px solid var(--border); padding:16px 0 8px; margin-top:12px; }
+.delivery .dp-chip { display:inline-block; border-radius:8px; background:var(--accent-soft); padding:4px 10px; margin:8px 4px 0 0; }
+.delivery label { display:grid; gap:6px; max-width:100%; font-size:.9rem; }
+.delivery :is(select,input:not([type=checkbox]),fieldset) {
+    background:var(--surface-sunken);
+    color:var(--text);
+    border:1px solid var(--border-strong);
+    border-radius:10px;
+    max-width:100%;
+    min-width:0;
+    padding:10px;
+}
+.delivery fieldset { flex-basis:100%; max-height:200px; overflow:auto; }
+.delivery fieldset label { display:flex; align-items:center; padding:5px; }
+.delivery input[type=checkbox] { width:18px; height:18px; accent-color:var(--accent); }
+.delivery :focus-visible { outline:2px solid var(--accent); outline-offset:3px; }
+@media (max-width:720px) {
+    .delivery .dp-grid { grid-template-columns:minmax(0,1fr); }
+    .delivery form label { width:100%; }
+    .delivery { grid-template-columns:minmax(0,1fr); }
+}

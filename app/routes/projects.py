@@ -325,3 +325,28 @@ def update_access(project_id, membership_id):
     db.session.commit()
     flash("Project access updated.", "success")
     return redirect(url_for("projects.dashboard", project_id=project.id))
+
+
+@projects_bp.route('/<int:project_id>/plan', methods=['GET', 'POST'])
+@login_required
+def planning(project_id):
+    from app.services.planning import number, save_plan, snapshot
+
+    project = Project.query.get_or_404(project_id)
+    roster = project_roster(project).options(joinedload(OrgMember.user)).all()
+    member = next((m for m in roster if m.user_id == current_user.id), None)
+    if not member:
+        abort(404)
+    admin = member.role == "Admin"
+    sprint = number(request.args["sprint"]) if request.args.get("sprint") else None
+    if request.method == "POST":
+        if not admin:
+            abort(403)
+        save_plan(project_id, request.form)
+        db.session.commit()
+        flash("Project plan updated.", "success")
+        if request.form.get("action") == "remove":
+            sprint = None
+        return redirect(url_for("projects.planning", project_id=project_id, sprint=sprint))
+    return render_template("projects/plan.html", project=project, admin=admin,
+                           **snapshot(project_id, roster, sprint))

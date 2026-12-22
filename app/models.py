@@ -666,3 +666,24 @@ class PrivateAttachment(db.Model):
     attachment_id = db.Column(db.Integer, db.ForeignKey("file_attachment.id", ondelete="CASCADE"),
                               unique=True, nullable=False)
     payload = db.Column(db.LargeBinary, nullable=False)
+
+
+class PlanWindow(db.Model):
+    id = db.Column(db.Integer, primary_key=True)
+    project_id = db.Column(db.Integer, db.ForeignKey('project.id', ondelete='CASCADE'), nullable=False, index=True)
+    name = db.Column(db.String(100), nullable=False)
+    # A milestone has a due date only. A sprint has both dates.
+    starts = db.Column(db.Date)
+    due = db.Column(db.Date, nullable=False)
+
+
+class TaskPlan(db.Model):
+    task_id = db.Column(db.Integer, db.ForeignKey('task.id', ondelete='CASCADE'), primary_key=True)
+    points = db.Column(db.Integer, nullable=False)
+    sprint_id = db.Column(db.Integer, db.ForeignKey('plan_window.id', ondelete='SET NULL'))
+    milestone_id = db.Column(db.Integer, db.ForeignKey('plan_window.id', ondelete='SET NULL'))
+
+
+class TaskDependency(db.Model):
+    task_id = db.Column(db.Integer, db.ForeignKey('task.id', ondelete='CASCADE'), primary_key=True)
+    requires_id = db.Column(db.Integer, db.ForeignKey('task.id', ondelete='CASCADE'), primary_key=True, index=True)

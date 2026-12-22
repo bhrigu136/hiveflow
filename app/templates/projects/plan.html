@@ -1,0 +1,87 @@
+{% extends "base.html" %}
+{% block title %}Project plan · {{ project.name }}{% endblock %}
+{% block extra_head %}<link rel="stylesheet" href="{{ url_for('static', filename='css/planning.css') }}">{% endblock %}
+{% block content %}
+{% set token = csrf_token() %}
+{% macro hidden(action) %}
+<input type="hidden" name="csrf_token" value="{{ token }}">
+<input type="hidden" name="action" value="{{ action }}">
+{% endmacro %}
+{% macro editor(kind, w=none) %}
+<form method="post">
+  {{ hidden(kind) }}
+  {% if w %}<input type="hidden" name="window" value="{{ w.id }}">{% endif %}
+  <label>{{ kind|title }} name<input required maxlength="100" name="name" value="{{ w.name if w else '' }}"></label>
+  {% if kind == 'sprint' %}<label>Starts<input required type="date" name="starts" value="{{ w.starts if w else '' }}"></label>{% endif %}
+  <label>Due<input required type="date" name="due" value="{{ w.due if w else '' }}"></label>
+  <button class="ui-btn ui-btn--primary">{{ 'Save changes' if w else 'Create ' ~ kind }}</button>
+</form>
+{% if w %}
+<details><summary>Remove {{ kind }}</summary>
+<form method="post">{{ hidden('remove') }}<input type="hidden" name="window" value="{{ w.id }}">
+<button class="ui-btn ui-btn--secondary">Remove {{ kind }} and keep tasks</button></form></details>
+{% endif %}
+{% endmacro %}
+<section class="delivery">
+  <a href="{{ url_for('projects.dashboard', project_id=project.id) }}">&larr; {{ project.name }} / Board</a>
+  <header><h1>Project plan</h1>
+  <form method="get"><label>View<select name="sprint">
+    <option value="">All project tasks</option>
+    {% for w in windows if w.starts %}<option value="{{ w.id }}" {{ 'selected' if sprint == w.id }}>{{ w.name }}</option>{% endfor %}
+  </select></label><button class="ui-btn ui-btn--secondary">Apply</button></form></header>
+  <div class="dp-grid">
+    <article class="dp-hero"><small>Weighted progress</small><strong>{{ percent }}%</strong>
+    <progress max="100" value="{{ percent }}" aria-label="Weighted completion"></progress>
+    {{ earned }} of {{ total }} effort points complete · {{ rows|length }} tasks</article>
+    <article><small>{{ 'Sprint' if sprint else 'Project' }} health</small><strong>{{ health }}</strong>
+    {{ blocked }} blocked · {{ overdue }} overdue tasks · {{ missed }} late {{ 'sprints' if sprint else 'sprints or milestones' }}</article>
+  </div>
+  <div class="dp-grid">
+    <article><h2>Team workload</h2><p>Open effort points · excludes completed tasks</p>
+    {% for l in loads %}
+      <div class="dp-line"><b>{{ l.name }}</b><span>{{ l.count }} tasks · {{ l.points }} pts</span></div>
+      <progress aria-label="{{ l.name }} open points" value="{{ l.points }}" max="{{ loads[0].points or 1 }}"></progress>
+    {% endfor %}</article>
+    <article><h2>Project timeline</h2>
+    {% if admin %}{% for kind in ['milestone','sprint'] %}
+      <details><summary>+ New {{ kind }}</summary>{{ editor(kind) }}</details>
+    {% endfor %}{% endif %}
+    {% for w in windows %}{% set s = stats[w.id] %}
+      <div class="dp-item"><small>{{ 'Sprint' if w.starts else 'Milestone' }}{% if w.id in late %} · Overdue{% endif %}</small>
+      <div class="dp-line"><b>{{ w.name }}</b><span>{{ s.earned }}/{{ s.total }} pts</span></div>
+      {% if w.starts %}{{ w.starts }} → {% endif %}{{ w.due }}
+      <progress aria-label="{{ w.name }} completion" value="{{ s.percent }}" max="100"></progress>
+      {% if admin %}<details><summary>Edit dates or name</summary>{{ editor('sprint' if w.starts else 'milestone',w) }}</details>{% endif %}</div>
+    {% else %}<p>No delivery dates planned yet.</p>{% endfor %}
+    </article>
+  </div>
+  <article><h2>Task planning</h2><p>Each task starts at 1 point. Only completed tasks earn points. Finish prerequisites before starting dependent work.</p>
+    {% for r in rows %}{% set t = r.task %}
+    <div class="dp-item" id="task-{{ t.id }}">
+      <div class="dp-line"><a href="{{ url_for('projects.dashboard',project_id=project.id,thread=t.id) }}">#{{ t.id }} · {{ t.title }}</a>
+      <b>{{ r.plan.points }} pts · {{ t.status }}{{ ' · Overdue' if r.overdue }}{{ ' · Blocked' if r.blocked }}</b></div>
+      {% for id in [r.plan.sprint_id,r.plan.milestone_id] if id in lookup %}<span class="dp-chip">{{ lookup[id].name }}</span>{% endfor %}
+      {% for dep in r.refs %}<p>Requires #{{ dep.id }} {{ dep.title }} · {{ dep.status }}</p>{% endfor %}
+      {% if admin %}
+      {% if request.args.get('edit')|int == t.id %}
+      <a href="{{ url_for('projects.planning',project_id=project.id,sprint=sprint) }}#task-{{ t.id }}">Close editor</a>
+      <form method="post">{{ hidden('task') }}<input type="hidden" name="task" value="{{ t.id }}">
+        <label>Points<input type="number" required min="1" max="100" name="points" value="{{ r.plan.points }}"></label>
+        {% for kind in ['sprint','milestone'] %}
+        <label>{{ kind|title }}<select name="{{ kind }}"><option value="">None</option>
+        {% for w in windows if (w.starts != none) == (kind == 'sprint') %}<option value="{{ w.id }}" {{ 'selected' if r.plan[kind ~ '_id'] == w.id }}>{{ w.name }}</option>{% endfor %}
+        </select></label>{% endfor %}
+        <fieldset><legend>Prerequisites</legend>
+        {% for other in tasks.values() if other.id != t.id %}
+        <label><input type="checkbox" name="requires" value="{{ other.id }}" {{ 'checked' if other in r.refs }}> #{{ other.id }} {{ other.title }}</label>
+        {% else %}Add another task to link work.{% endfor %}</fieldset>
+        <button class="ui-btn ui-btn--primary">Save plan</button>
+      </form>
+      {% else %}
+      <a class="ui-btn ui-btn--secondary" href="{{ url_for('projects.planning',project_id=project.id,sprint=sprint,edit=t.id) }}#task-{{ t.id }}">Plan task</a>
+      {% endif %}{% endif %}
+    </div>
+    {% else %}<p>No tasks in this view. Add tasks on the board or switch to all project tasks.</p>{% endfor %}
+  </article>
+</section>
+{% endblock %}

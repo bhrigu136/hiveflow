@@ -7,7 +7,7 @@ from flask import g, request, has_request_context
 
 from app.extensions import db, migrate
 
-HEAD = "d73ea12df843"
+HEAD = "e84fb23ea954"
 
 
 class TimedPool(sa.pool.QueuePool):
@@ -21,6 +21,10 @@ class TimedPool(sa.pool.QueuePool):
 
 
 def _check_schema(connection):
+    connection.execute(sa.text(
+        "SELECT w.starts, w.due, p.points, p.sprint_id, p.milestone_id, d.requires_id "
+        "FROM plan_window w CROSS JOIN task_plan p CROSS JOIN task_dependency d LIMIT 0"
+    ))
     connection.execute(sa.text("SELECT id, recipient_id, decision FROM client_report LIMIT 0"))
     connection.execute(sa.text("SELECT p.restricted, g.membership_id FROM project p LEFT JOIN project_grant g ON p.id=g.project_id LIMIT 0"))
     connection.execute(sa.text("SELECT token, attachment_id, payload FROM private_attachment LIMIT 0"))

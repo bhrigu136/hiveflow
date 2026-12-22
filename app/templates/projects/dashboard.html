@@ -40,6 +40,7 @@
             {% if project.description %}<p class="ui-page-subtitle">{{ project.description }}</p>{% endif %}
         </div>
         <div class="ui-page-header-actions">
+            <a class="ui-btn ui-btn--secondary" href="{{ url_for('projects.planning', project_id=project.id) }}">Project plan</a>
             {% if org_members %}
             <div class="kb-avatars" title="Team members">
                 {% for m in org_members[:4] %}

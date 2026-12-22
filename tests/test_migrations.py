@@ -21,7 +21,7 @@ def test_clean_install_and_repeat(engine):
     upgrade()
     upgrade()
     with engine.connect() as conn:
-        assert conn.scalar(sa.text("SELECT version_num FROM alembic_version")) == "d73ea12df843"
+        assert conn.scalar(sa.text("SELECT version_num FROM alembic_version")) == "e84fb23ea954"
         # Historical differences explained in docs/database.md. Fail on any new drift.
         differences = compare_metadata(MigrationContext.configure(conn), db.metadata)
         expected = {
@@ -84,7 +84,7 @@ def test_upgrade_retains_linked_rows(engine):
 
 def test_old_create_all_workaround(engine):
     db.create_all()
-    stamp(revision="d73ea12df843")
+    stamp(revision="e84fb23ea954")
     with engine.begin() as conn:
         conn.execute(sa.text("""INSERT INTO "user"
             (username,password_hash,email_verified,theme_preference)

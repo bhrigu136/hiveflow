@@ -656,6 +656,9 @@ def edit_task(task_id):
 def _set_status(task, new_status):
     """Set a task's status and keep `completed_at` in sync (set on first
     completion, cleared if the task is reopened)."""
+    if task.project_id:
+        from app.services.planning import validate_transition
+        validate_transition(task, new_status)
     task.status = new_status
     if new_status == 'Completed':
         if task.completed_at is None:
@@ -759,6 +762,9 @@ def archive():
 @login_required
 def delete_task(task_id):
     task = _authorize_task(task_id, 'delete')
+    if task.project_id:
+        from app.services.planning import remove_task_plan
+        remove_task_plan(task)
 
 
     # DELETE GOOGLE CALENDAR EVENT (IF EXISTS)
