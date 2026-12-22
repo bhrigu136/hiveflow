@@ -265,7 +265,7 @@ def review(meeting_id):
         return redirect(url_for('meeting_intel.notes', meeting_id=meeting.id))
 
     org = Organization.query.get(meeting.org_id)
-    projects = Project.query.filter_by(org_id=meeting.org_id).order_by(Project.name).all()
+    projects = Project.query.filter_by(org_id=meeting.org_id, restricted=False).order_by(Project.name).all()
     members = _member_choices(meeting.org_id)
     return render_template('meeting_intel/review.html',
                            meeting=meeting, org=org, projects=projects,
@@ -299,7 +299,7 @@ def convert_action_item(meeting_id, item_id):
         return jsonify({'ok': False, 'error': 'Invalid project.'}), 400
     if not project_id:
         return jsonify({'ok': False, 'error': 'Pick a project for this task.'}), 400
-    project = Project.query.filter_by(id=project_id, org_id=meeting.org_id).first()
+    project = Project.query.filter_by(id=project_id, org_id=meeting.org_id, restricted=False).first()
     if project is None:
         return jsonify({'ok': False, 'error': 'That project is not in this team.'}), 400
 

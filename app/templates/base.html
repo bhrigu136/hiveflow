@@ -103,6 +103,9 @@
             <!-- SECTION: LEARNING / CORE -->
             <div class="sidebar-section">
                 <div class="sidebar-section-title">WORKSPACE</div>
+                <a href="{{ url_for('orgs.list_orgs') }}" class="sidebar-link {% if request.endpoint == 'orgs.list_orgs' %}active{% endif %}">
+                    <i data-lucide="layers"></i><span>Switch workspace</span>
+                </a>
                 <a href="{{ url_for('tasks.home') }}"
                    class="sidebar-link {% if request.endpoint == 'tasks.home' %}active{% endif %}">
                     <i data-lucide="home"></i>
@@ -113,6 +116,11 @@
                     <i data-lucide="calendar"></i>
                     <span>Study Planner</span>
                     <span class="sidebar-pill-dot" title="Active planner"></span>
+                </a>
+                <a href="{{ url_for('tasks.my_day') }}"
+                   class="sidebar-link {% if request.endpoint == 'tasks.my_day' %}active{% endif %}">
+                    <i data-lucide="sunrise"></i>
+                    <span>My Day</span>
                 </a>
                 <a href="{{ url_for('tasks.view_tasks') }}"
                    class="sidebar-link {% if request.endpoint == 'tasks.view_tasks' %}active{% endif %}">
@@ -139,8 +147,8 @@
             <!-- SECTION: ENGAGE / COLLABORATE -->
             <div class="sidebar-section">
                 <div class="sidebar-section-title">COLLABORATION</div>
-                <a href="{{ url_for('orgs.list_orgs') }}"
-                   class="sidebar-link {% if request.endpoint and request.endpoint.startswith(('orgs.', 'projects.')) %}active{% endif %}">
+                <a href="{{ url_for('orgs.list_orgs') }}#teams"
+                   class="sidebar-link {% if request.endpoint != 'orgs.list_orgs' and request.endpoint and request.endpoint.startswith(('orgs.', 'projects.')) %}active{% endif %}">
                     <i data-lucide="users"></i>
                     <span>Teams & Orgs</span>
                 </a>

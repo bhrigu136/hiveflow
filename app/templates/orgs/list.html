@@ -4,20 +4,27 @@
 
 {% block content %}
 <div class="ui-page-header">
-    <div><h1>Your teams</h1><p class="ui-page-subtitle">Workspaces you create or join.</p></div>
+    <div><h1>Switch workspace</h1><p class="ui-page-subtitle">Plan your day or open a team dashboard.</p></div>
     <div class="ui-page-header-actions">
         {{ button('Create team', variant='primary', icon='plus', href=url_for('orgs.create_org')) }}
     </div>
 </div>
 
+<section class="ui-card personal-space">
+    <div><h2>HiveFlow Personal</h2><p>Your own tasks and study plans.</p></div>
+    {{ button('Open My Day', variant='primary', icon='sunrise', href=url_for('tasks.my_day')) }}
+    {{ button('Study Planner', variant='secondary', icon='calendar', href=url_for('tracker.active_planner')) }}
+</section>
+<h2 id="teams">Your teams</h2>
 <div class="teams-grid">
-    {% for org in orgs %}
+    {% for org, role in workspaces %}
     <a href="{{ url_for('orgs.dashboard', slug=org.slug) }}" class="ui-card ui-card--link team-card">
         <div class="team-card-top">
             <span class="ui-avatar ui-avatar--lg" style="border-radius:14px;">{{ org.name[0]|upper }}</span>
             <span class="ui-badge"><i data-lucide="users"></i> {{ org.members.count() }}</span>
         </div>
         <h3 class="team-card-name">{{ org.name }}</h3>
+        <span>HiveFlow Business &middot; {{ role }}</span>
         <p class="team-card-desc">{{ org.description if org.description else "No description provided." }}</p>
     </a>
     {% else %}
@@ -46,6 +53,9 @@
 </div>
 
 <style>
+.personal-space {display:flex;align-items:center;flex-wrap:wrap;gap:var(--space-3);margin-bottom:var(--space-6)}
+.personal-space div {flex:1 1 220px}
+#teams {margin-bottom:var(--space-4)}
 .teams-grid { display:grid; grid-template-columns:repeat(auto-fill, minmax(260px,1fr)); gap:var(--space-4); margin-bottom:var(--space-7); }
 .team-card { display:flex; flex-direction:column; gap:var(--space-3); }
 .team-card-top { display:flex; align-items:flex-start; justify-content:space-between; }

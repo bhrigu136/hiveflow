@@ -15,6 +15,7 @@
         </div>
     </div>
     <div class="org-head-right">
+        {% if membership.role == 'Admin' %}
         <details class="team-invite" id="invite" {% if request.args.get("invite") == "open" %}open{% endif %}>
             <summary class="ui-btn ui-btn--secondary"><i data-lucide="user-plus"></i> Invite teammates</summary>
             <p>Anyone with this code can join. Share it privately.</p>
@@ -27,14 +28,13 @@
             <textarea hidden readonly aria-label="Invitation text">Join {{ org.name }} on HiveFlow. Sign in, open Teams and paste this code under Join an existing team.
 {{ org.invite_code }}</textarea>
             <p role="status"></p>
-            {% if membership.role == 'Admin' %}
             <form method="post" action="{{ url_for('orgs.rotate_invite', slug=org.slug) }}"
                   data-confirm-label="Replace code" data-confirm="Replace this invite code? The old code will stop working immediately.">
                 <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
                 <button class="ui-btn ui-btn--secondary" type="submit">Replace invite code</button>
             </form>
-            {% endif %}
         </details>
+        {% endif %}
         <script defer src="{{ url_for('static', filename='js/getting_started.js') }}"></script>
         <div class="org-head-actions">
             {{ button('Team Docs', variant='secondary', size='sm', icon='book-open', href=url_for('docs.index', slug=org.slug)) }}
@@ -64,7 +64,7 @@
             {% set pct = ((done_tasks / total_tasks * 100) | round | int) if total_tasks else 0 %}
             <a href="{{ url_for('projects.dashboard', project_id=project.id) }}" class="ui-card ui-card--link ui-card--sm op">
                 <div class="op-head">
-                    <h3>{{ project.name }}</h3>
+                    <h3>{{ project.name }}</h3>{% if project.restricted %}{{ badge("Restricted", "accent") }}{% endif %}
                     {{ badge(total_tasks ~ (' task' if total_tasks == 1 else ' tasks')) }}
                 </div>
                 <p class="op-desc">{{ project.description if project.description else "No description available." }}</p>
@@ -86,6 +86,7 @@
             <span class="ui-badge">{{ member_count }}</span>
         </div>
         <div class="org-members" id="members">
+            <p>Members see team-wide projects and restricted projects they belong to. Admins can also manage invitations and view reports.</p>
             {% if last_page > 1 %}
             <nav aria-label="Member pages" style="display:flex;gap:1rem;justify-content:center">
                 {% if page > 1 %}<a href="{{ url_for('orgs.dashboard', slug=org.slug, members=page-1, _anchor='members') }}">Previous</a>{% endif %}
@@ -102,7 +103,22 @@
                         <div class="om-handle">@{{ member.username }}</div>
                     </div>
                 </div>
-                {{ badge(member.role, 'accent' if member.role == 'Admin' else '') }}
+                {% if member.id == org.created_by %}
+                    {{ badge('Owner', 'accent') }}
+                {% elif current_user.id == org.created_by and membership.role == 'Admin' %}
+                    <details>
+                        <summary>{{ member.role }} &middot; Change role</summary>
+                        {% set target = 'Member' if member.role == 'Admin' else 'Admin' %}
+                        <form method="post" action="{{ url_for('orgs.change_member_role', slug=org.slug, user_id=member.id) }}">
+                            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                            <input type="hidden" name="page" value="{{ page }}">
+                            <input type="hidden" name="role" value="{{ target }}">
+                            <button type="submit" class="ui-btn ui-btn--secondary ui-btn--sm">Make @{{ member.username }} {{ target }}</button>
+                        </form>
+                    </details>
+                {% else %}
+                    {{ badge(member.role, 'accent' if member.role == 'Admin' else '') }}
+                {% endif %}
             </div>
             {% endfor %}
         </div>

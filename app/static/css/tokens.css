@@ -27,7 +27,7 @@
 
     --text:           #ededf0;
     --text-secondary: #a8a3b8;
-    --text-muted:     #6b6580;
+    --text-muted:     #a39bb9;
 
     /* ---- Accent: lavender mysteria ---- */
     --accent:        #a78bfa;
@@ -38,8 +38,8 @@
     --accent-ring:   rgba(167, 139, 250, 0.40);
     --accent-glow:   rgba(167, 139, 250, 0.30);
     --on-accent:     #ffffff;
-    --accent-grad:        linear-gradient(135deg, #a78bfa 0%, #8b5cf6 100%);
-    --accent-grad-hover:  linear-gradient(135deg, #c4b5fd 0%, #a78bfa 100%);
+    --accent-grad:        linear-gradient(135deg, #7240d6 0%, #5532bb 100%);
+    --accent-grad-hover:  linear-gradient(135deg, #7742db 0%, #6234c7 100%);
 
     --success: #34d399; --success-soft: rgba(52, 211, 153, 0.14);
     --warning: #fbbf24; --warning-soft: rgba(251, 191, 36, 0.14);
@@ -108,7 +108,7 @@ html[data-theme="light"] {
 
     --text:           #1f1d1a;
     --text-secondary: #4a4640;
-    --text-muted:     #8a857d;
+    --text-muted:     #68615b;
 
     /* Mysteria purple accent */
     --accent:        #6d28d9;
@@ -120,7 +120,7 @@ html[data-theme="light"] {
     --accent-glow:   rgba(109, 40, 217, 0.18);
     --on-accent:     #ffffff;
     --accent-grad:        linear-gradient(135deg, #6d28d9 0%, #5b21b6 100%);
-    --accent-grad-hover:  linear-gradient(135deg, #8b5cf6 0%, #6d28d9 100%);
+    --accent-grad-hover:  linear-gradient(135deg, #733bd4 0%, #5923bd 100%);
 
     --success: #059669; --success-soft: #d1fae5;
     --warning: #d97706; --warning-soft: #fef3c7;

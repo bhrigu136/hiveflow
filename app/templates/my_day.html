@@ -1,0 +1,51 @@
+{% extends "base.html" %}
+{% block title %}My Day | HiveFlow{% endblock %}
+{% block extra_head %}<link rel="stylesheet" href="{{ url_for('static', filename='css/my_day.css') }}">{% endblock %}
+{% block content %}
+<section class="hf-day">
+  <p class="day-caption">Personal &nbsp; / &nbsp; {{ day.strftime('%A') }} &middot; IST</p>
+  <h1>My Day</h1>
+  <form method="get" class="day-controls">
+    {% if previous %}<a href="?day={{ previous }}">&larr; Previous</a>{% endif %}
+    <input aria-label="Choose day" type="date" name="day" value="{{ day }}" required>
+    <button>Go</button><a href="{{ url_for('tasks.my_day') }}">Today</a>
+    {% if following %}<a href="?day={{ following }}">Next &rarr;</a>{% endif %}
+  </form>
+  <article>
+    <h2>{{ day.strftime('%d %B %Y') }}</h2>
+    <p>{{ done }} of {{ items|length }} complete &middot; {{ items|length - done }} remaining</p>
+    <progress aria-label="Daily progress" max="{{ items|length or 1 }}" value="{{ done }}"></progress>
+    <form method="post" class="day-controls">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+      <input type="hidden" name="day" value="{{ day }}">
+      <input name="title" required maxlength="100" placeholder="What needs doing?" aria-label="Task title">
+      <input type="time" name="time_slot" aria-label="Optional time">
+      <button>+ Add task</button>
+    </form>
+    <small>Leave time blank for a flexible task. No external calendar event is created here.</small>
+  </article>
+  {% for label, entries in groups.items() %}
+    <h2 class="day-caption">{{ label }} &middot; {{ entries|length }}</h2>
+    <ol class="day-list">
+      {% for t in entries %}
+      {% set complete = t.status == 'Completed' %}
+      <li class="hf-entry{% if complete %} is-done{% endif %}">
+        <strong>{{ t.time_slot.strftime('%H:%M') if t.time_slot else 'Anytime' }}</strong>
+        <div>
+          {% if upcoming == t.id %}<b>Up next</b>{% endif %}
+          <span>{{ t.title }}</span>
+          <small>{{ t.status }}{% if t.time_slot and counts[t.time_slot] > 1 and not complete %} &middot; Same start time{% endif %}</small>
+        </div>
+        <form method="post" action="{{ url_for('tasks.toggle_status' if complete else 'tasks.mark_complete', task_id=t.id) }}">
+          <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+          <input type="hidden" name="next" value="{{ url_for('tasks.my_day', day=day.isoformat()) }}">
+          {% set action = 'Reopen' if complete else 'Complete' %}
+          <button aria-label="{{ action }} {{ t.title }}">{{ action }}</button>
+        </form>
+      </li>
+      {% endfor %}
+    </ol>
+  {% else %}<p>No personal tasks scheduled. Add your first task above.</p>{% endfor %}
+  <a href="{{ url_for('tasks.view_tasks') }}">Manage My Tasks &rarr;</a>
+</section>
+{% endblock %}

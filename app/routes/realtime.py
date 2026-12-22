@@ -4,7 +4,7 @@ import re
 from flask import Blueprint, abort, jsonify, request
 from flask_login import login_required
 
-from app.authz import is_org_member
+from app.authz import check_project_access, is_org_member
 from app.extensions import db, get_pusher, limiter
 from app.models import Meeting, Project
 
@@ -23,6 +23,8 @@ def authorize_channel():
     model = Project if match[1] == "project" else Meeting
     target = db.session.get(model, int(match[2]))
     if target is None or not is_org_member(target.org_id):
+        abort(403)
+    if model is Project and not check_project_access(target):
         abort(403)
     pusher = get_pusher()
     if not pusher:

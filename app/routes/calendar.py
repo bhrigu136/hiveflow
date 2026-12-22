@@ -10,7 +10,7 @@ schedule a meeting with selected teammates. Each booking:
 import calendar as pycal
 import hashlib
 from datetime import date, datetime, time, timedelta
-from sqlalchemy import or_
+from app.authz import visible_task_filter
 
 from flask import (
     Blueprint, render_template, request, redirect, url_for, flash, current_app
@@ -223,10 +223,7 @@ def my_calendar():
 
     # ---- tasks (both personal and assigned project tasks) for this range ----
     tasks = Task.query.filter(
-        or_(
-            Task.user_id == current_user.id,
-            Task.assigned_to == current_user.id
-        ),
+        visible_task_filter(current_user.id, include_created=True),
         Task.deadline >= grid_start,
         Task.deadline <= grid_end,
     ).all()

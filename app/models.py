@@ -130,7 +130,14 @@ class ClientReport(db.Model):
     revoked = db.Column(db.DateTime)
 
 
+class ProjectGrant(db.Model):
+    project_id = db.Column(db.Integer, db.ForeignKey('project.id', ondelete='CASCADE'), primary_key=True)
+    membership_id = db.Column(db.Integer, db.ForeignKey('org_member.id', ondelete='CASCADE'), primary_key=True)
+
+
 class Project(db.Model):
+    grants = db.relationship('ProjectGrant', cascade='all, delete-orphan')
+    restricted = db.Column(db.Boolean, nullable=False, default=False, server_default=db.false())
     id = db.Column(db.Integer, primary_key=True)
     name = db.Column(db.String(100), nullable=False)
     description = db.Column(db.Text, nullable=True)
@@ -281,6 +288,7 @@ class Organization(db.Model):
         return f"<Organization {self.name}>"
 
 class OrgMember(db.Model):
+    project_grants = db.relationship('ProjectGrant', cascade='all, delete-orphan')
     id = db.Column(db.Integer, primary_key=True)
     org_id = db.Column(db.Integer, db.ForeignKey('organization.id'), nullable=False, index=True)
     user_id = db.Column(db.Integer, db.ForeignKey('user.id'), nullable=False, index=True)

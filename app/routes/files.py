@@ -9,7 +9,7 @@ from flask_login import current_user, login_required
 from itsdangerous import BadData, URLSafeTimedSerializer
 from werkzeug.utils import secure_filename
 
-from app.authz import is_org_member
+from app.authz import check_project_access, is_org_member
 from app.extensions import db, limiter
 from app.models import Discussion, Document, FileAttachment, PrivateAttachment, Project, Task
 
@@ -49,7 +49,7 @@ def _scope(data):
         project = target.project_id
     if project:
         parent = db.session.get(Project, project)
-        if parent is None or not is_org_member(parent.org_id):
+        if parent is None or not check_project_access(parent):
             abort(403)
     return scope
 

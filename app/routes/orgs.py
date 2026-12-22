@@ -3,13 +3,13 @@ import csv
 import io
 import secrets
 from app.output_safety import csv_text
-from flask import Blueprint, render_template, request, redirect, url_for, flash, Response, g
+from flask import Blueprint, render_template, request, redirect, url_for, flash, Response, g, make_response, abort, current_app
 from flask_login import login_required, current_user
 from app.models import Organization, OrgMember, Project, Task, User
 from app.extensions import db, limiter
 from app.utils import create_notification
 from app.services.analytics import org_analytics, member_task_breakdown
-from app.authz import is_org_member, require_org_admin, by_slug, redirect_flash
+from app.authz import project_scope, is_org_member, require_org_admin, by_slug, redirect_flash, abort_status
 
 orgs_bp = Blueprint('orgs', __name__, url_prefix='/orgs')
 
@@ -29,10 +29,13 @@ def generate_slug(name):
 @orgs_bp.route('/')
 @login_required
 def list_orgs():
-    # Get orgs where the current user is a member
-    memberships = OrgMember.query.filter_by(user_id=current_user.id).all()
-    orgs = [m.organization for m in memberships]
-    return render_template('orgs/list.html', orgs=orgs)
+    workspaces = (db.session.query(Organization, OrgMember.role)
+                  .join(OrgMember, OrgMember.org_id == Organization.id)
+                  .filter(OrgMember.user_id == current_user.id)
+                  .order_by(Organization.name).all())
+    response = make_response(render_template('orgs/list.html', workspaces=workspaces))
+    response.cache_control.no_store = True
+    return response
 
 @orgs_bp.route('/create', methods=['GET', 'POST'])
 @login_required
@@ -139,6 +142,32 @@ def rotate_invite(slug):
     return redirect(url_for("orgs.dashboard", slug=slug))
 
 
+@orgs_bp.post('/<slug>/members/<int:user_id>/role')
+@login_required
+@require_org_admin(by_slug(), abort_status(403))
+def change_member_role(slug, user_id):
+    org = g.authz_obj
+    if current_user.id != org.created_by or user_id == org.created_by:
+        abort(403)
+    role = request.form.get('role')
+    if role not in ('Admin', 'Member'):
+        abort(400)
+    previous = 'Member' if role == 'Admin' else 'Admin'
+    # Scope the write and check the expected role in the same statement.
+    changed = OrgMember.query.filter_by(
+        org_id=org.id, user_id=user_id, role=previous
+    ).update({OrgMember.role: role}, synchronize_session=False)
+    if not changed:
+        db.session.rollback()
+        abort(409)
+    db.session.commit()
+    current_app.logger.info('member_role_changed org=%s actor=%s target=%s role=%s',
+                            org.id, current_user.id, user_id, role)
+    flash(f'Team role changed to {role}.', 'success')
+    return redirect(url_for('orgs.dashboard', slug=slug, _anchor='members',
+                            members=request.form.get('page', 1, type=int)))
+
+
 @orgs_bp.route('/<slug>')
 @login_required
 def dashboard(slug):
@@ -162,10 +191,12 @@ def dashboard(slug):
         Project, db.func.count(Task.id),
         db.func.count(Task.id).filter(Task.status == "Completed"),
     ).outerjoin(Task, Task.project_id == Project.id)
-        .filter(Project.org_id == org.id).group_by(Project.id).order_by(Project.id).all())
-    return render_template("orgs/dashboard.html", org=org, membership=membership,
+        .filter(Project.org_id == org.id, project_scope(current_user.id)).group_by(Project.id).order_by(Project.id).all())
+    response = make_response(render_template("orgs/dashboard.html", org=org, membership=membership,
                            members=members, projects=projects, member_count=member_count,
-                           page=page, last_page=last_page)
+                           page=page, last_page=last_page))
+    response.cache_control.no_store = True
+    return response
 
 @orgs_bp.route('/<slug>/analytics')
 @login_required
@@ -220,7 +251,7 @@ def pilot(slug):
            .filter(Organization.slug == slug, OrgMember.user_id == current_user.id)
            .first_or_404())
     projects = (Project.query.with_entities(Project.id, Project.name)
-                .filter_by(org_id=org.id).order_by(Project.id.desc()).all())
+                .filter_by(org_id=org.id).filter(project_scope(current_user.id)).order_by(Project.id.desc()).all())
     project = projects[0] if projects else None
     if "project" in request.args:
         selected = request.args["project"]

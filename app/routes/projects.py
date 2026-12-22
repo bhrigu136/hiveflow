@@ -1,14 +1,16 @@
 import csv
 import io
 from app.output_safety import csv_text
-from flask import Blueprint, render_template, request, redirect, url_for, flash, Response, g
+from flask import abort, make_response, Blueprint, render_template, request, redirect, url_for, flash, Response, g
 from flask_login import login_required, current_user
 from sqlalchemy.orm import joinedload
 from app.models import OrgMember, Project, Task, TaskComment, User
 from app.extensions import db
-from app.utils import create_notification
+from app.utils import notify_project_user
 from app.services.analytics import project_analytics, member_task_breakdown
 from app.services.github import connect_repository
+from app.authz import project_roster, abort_status
+from app.models import ProjectGrant
 from app.authz import (require_org_member, require_org_admin,
                        by_slug, by_project, redirect_flash)
 
@@ -21,7 +23,15 @@ projects_bp = Blueprint('projects', __name__, url_prefix='/projects')
 def create_project(org_slug):
     org = g.authz_obj
 
+    candidates = (OrgMember.query.filter_by(org_id=org.id, role='Member')
+                  .options(joinedload(OrgMember.user)).all())
     if request.method == 'POST':
+        restricted = request.form.get('visibility', 'team')
+        selected = set(request.form.getlist('members'))
+        if (restricted not in ('team', 'restricted')
+                or not selected.issubset({str(m.id) for m in candidates})
+        ):
+            abort(400)
         name = request.form.get('name', '').strip()
         description = request.form.get('description', '').strip()
         repo_url = request.form.get('repo_url', '').strip()
@@ -46,10 +56,15 @@ def create_project(org_slug):
             name=name,
             description=description,
             org_id=org.id,
-            created_by=current_user.id
+            created_by=current_user.id, restricted=restricted == "restricted"
         )
         db.session.add(new_project)
         db.session.flush() # flush to get new_project.id
+
+        if new_project.restricted:
+            for member in candidates:
+                if str(member.id) in selected or member.user_id == current_user.id:
+                    db.session.add(ProjectGrant(project_id=new_project.id, membership_id=member.id))
 
         if repo_url:
             try:
@@ -65,7 +80,7 @@ def create_project(org_slug):
         flash(f'Project "{name}" created successfully!', 'success')
         return redirect(url_for('orgs.dashboard', slug=org.slug))
 
-    return render_template('projects/create.html', org=org)
+    return render_template('projects/create.html', org=org, candidates=candidates)
 
 @projects_bp.route('/<int:project_id>')
 @login_required
@@ -80,6 +95,9 @@ def dashboard(project_id):
     if not membership:
         flash('You do not have permission to view this project.', 'danger')
         return redirect(url_for('orgs.list_orgs'))
+
+    if project.restricted and not project_roster(project).filter_by(user_id=current_user.id).first():
+        abort(404)
 
     # Limit each lane independently, so a backlog cannot hide work in progress.
     size = 8
@@ -144,7 +162,7 @@ def dashboard(project_id):
     # Get organization members for task assignment
     org_members = (db.session.query(User.id, User.username, User.name, User.profile_picture)
                    .join(OrgMember, OrgMember.user_id == User.id)
-                   .filter(OrgMember.org_id == org.id).order_by(OrgMember.id).all())
+                   .filter(OrgMember.id.in_(project_roster(project).with_entities(OrgMember.id).statement)).order_by(OrgMember.id).all())
 
     def lane_link(key, number):
         return url_for("projects.dashboard", project_id=project.id, _anchor=key,
@@ -154,7 +172,13 @@ def dashboard(project_id):
 
     is_admin = membership.role == 'Admin'
 
-    return render_template('projects/dashboard.html',
+    access_choices = []
+    if project.restricted and is_admin:
+        access_choices = (OrgMember.query.filter_by(org_id=org.id, role="Member")
+                          .options(joinedload(OrgMember.user)).order_by(OrgMember.id).all())
+
+    response = make_response(render_template('projects/dashboard.html', access_choices=access_choices,
+                           allowed_ids={member.id for member in org_members},
                            project=project,
                            org=org,
                            pending_tasks=pending_tasks, comments=comments,
@@ -163,7 +187,9 @@ def dashboard(project_id):
                            working_tasks=working_tasks,
                            completed_tasks=completed_tasks,
                            org_members=org_members,
-                           is_admin=is_admin)
+                           is_admin=is_admin))
+    response.cache_control.no_store = True
+    return response
 
 @projects_bp.route('/<int:project_id>/task/add', methods=['POST'])
 @login_required
@@ -198,7 +224,7 @@ def add_task(project_id):
         except (ValueError, TypeError):
             flash('Invalid assignment.', 'danger')
             return redirect(url_for('projects.dashboard', project_id=project.id))
-        assignee_membership = OrgMember.query.filter_by(
+        assignee_membership = project_roster(project).filter_by(
             org_id=org.id, user_id=assigned_id
         ).first()
         if not assignee_membership:
@@ -221,7 +247,7 @@ def add_task(project_id):
 
 
     if new_task.assigned_to and new_task.assigned_to != current_user.id:
-        create_notification(
+        notify_project_user(project,
             new_task.assigned_to,
             f"{current_user.name or current_user.username} assigned you a task: {title}",
             url_for('projects.dashboard', project_id=project.id)
@@ -273,3 +299,29 @@ def analytics_export(project_id):
 
     return Response(buf.getvalue(), mimetype='text/csv',
                     headers={'Content-Disposition': f'attachment; filename=project-{project.id}-analytics.csv'})
+
+
+@projects_bp.post('/<int:project_id>/access/<int:membership_id>')
+@login_required
+@require_org_admin(by_project(), abort_status(403))
+def update_access(project_id, membership_id):
+    project = g.authz_obj
+    if not project.restricted:
+        abort(400)
+    member = OrgMember.query.filter_by(id=membership_id, org_id=project.org_id,
+                                       role="Member").first_or_404()
+    action = request.form.get("action")
+    grant = db.session.get(ProjectGrant, (project.id, member.id))
+    if action == "grant":
+        if not grant:
+            db.session.add(ProjectGrant(project_id=project.id, membership_id=member.id))
+    elif action == "revoke":
+        if grant:
+            db.session.delete(grant)
+            Task.query.filter_by(project_id=project.id, assigned_to=member.user_id).filter(
+                Task.status != "Completed").update({Task.assigned_to: None})
+    else:
+        abort(400)
+    db.session.commit()
+    flash("Project access updated.", "success")
+    return redirect(url_for("projects.dashboard", project_id=project.id))

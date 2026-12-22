@@ -131,3 +131,48 @@ body .sidebar-link.active { box-shadow: inset 3px 0 var(--accent); }
     .task-workspace .task-toolbar-actions { justify-content: space-around; }
     .task-workspace .task-toolbar { padding-bottom: 4px; gap: 0; }
 }
+
+/* Personal and business workspace hierarchy */
+.app-main .personal-space {
+    background:linear-gradient(115deg,var(--accent-soft),transparent 70%),var(--surface);
+    border:1px solid var(--border-strong);border-radius:18px;padding:clamp(18px,3vw,30px);
+}
+.app-main .personal-space p,.app-main .org-members > p {
+    line-height:1.6;color:var(--text-secondary);font-size:.94rem;
+}
+.app-main .teams-grid {grid-template-columns:repeat(auto-fill,minmax(min(100%,260px),1fr))}
+.app-main .team-card {overflow-wrap:anywhere;border-radius:16px;color:var(--text)}
+.app-main .team-card:hover {border-color:var(--accent);background:var(--surface-hover)}
+.app-main .team-card > span {font-size:.875rem;font-weight:700;color:var(--accent)}
+.app-main .team-card-desc {color:var(--text-secondary)}
+.app-main .org-grid {grid-template-columns:minmax(0,1.4fr) minmax(320px,1fr)}
+.app-main .org-projects {grid-template-columns:repeat(auto-fill,minmax(min(100%,230px),1fr))}
+.app-main :is(.om-row,.om-name,.org-head-title,.org-section-head) {flex-wrap:wrap}
+.app-main :is(.om-left,.org-head-left,.om-row,.org-grid > *) {min-width:0;overflow-wrap:anywhere}
+.app-main .org-members > p {padding:12px 16px;background:var(--surface-hover);border-radius:12px}
+.app-main .om-row summary {cursor:pointer;color:var(--accent);font-weight:700;font-size:.9rem;padding:12px 4px}
+.app-main .om-row details[open] {width:100%;padding:0 10px 10px;background:var(--surface-hover);border-radius:12px}
+.app-main .om-row button {white-space:normal;min-height:44px}
+@media(max-width:1050px){.app-main .org-grid {grid-template-columns:minmax(0,1fr)}}
+
+.project-privacy {
+    min-width:0; margin:1.25rem 0; padding:1rem;
+    background:var(--surface); color:var(--text);
+    border:1px solid var(--border-strong); border-radius:16px;
+}
+.project-privacy legend {padding:0 .4rem; font-weight:700}
+.project-privacy label {
+    display:flex; gap:.75rem; align-items:center; min-height:44px;
+    margin:0; padding:.5rem; cursor:pointer; overflow-wrap:anywhere;
+    color:var(--text); border-radius:10px;
+}
+.project-privacy label:hover,.project-privacy label:has(:checked) {background:var(--accent-soft)}
+.project-privacy input:is([type=radio],[type=checkbox]) {
+    appearance:auto; width:18px; height:18px; flex:none; margin:0; accent-color:var(--accent);
+}
+.project-picker {margin-top:.75rem;max-height:240px;overflow:auto}
+.project-picker p {font-size:.92rem;line-height:1.6;color:var(--text-secondary);margin:.5rem}
+.project-privacy:has([value=team]:checked) .project-picker {display:none}
+.project-privacy summary {cursor:pointer;font-weight:700;padding:.5rem}
+.project-privacy .grant-row {display:flex;align-items:center;justify-content:space-between;gap:.75rem;flex-wrap:wrap;padding:.75rem 0;border-bottom:1px solid var(--border);overflow-wrap:anywhere}
+.project-privacy p {color:var(--text-secondary);line-height:1.55}

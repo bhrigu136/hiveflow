@@ -1,5 +1,6 @@
 # Flask-ToDo_App\app\routes\tasks.py
 
+from app.authz import project_roster
 from app.output_safety import local_path
 from app.output_safety import csv_text
 from flask import current_app, Blueprint, render_template, request, redirect, url_for, flash, Response, abort
@@ -8,7 +9,7 @@ from datetime import datetime, time, timedelta, date, timezone
 from sqlalchemy import or_
 from app.extensions import db
 from app.models import Task, Project, OrgMember
-from app.utils import create_notification
+from app.utils import notify_project_user
 from app.google_calendar import build_calendar_service
 
 import csv
@@ -128,7 +129,6 @@ def home():
     ).order_by(Meeting.scheduled_for.asc()).limit(3).all()
 
     # User's org count
-    from app.models import OrgMember
     orgs_count = OrgMember.query.filter_by(user_id=current_user.id).count()
 
     hour = datetime.now().hour
@@ -361,7 +361,7 @@ def _authorize_task(task_id, action):
     if not project:
         _deny("project missing", 404)
 
-    membership = OrgMember.query.filter_by(
+    membership = project_roster(project).filter_by(
         org_id=project.org_id, user_id=current_user.id
     ).first()
     if not membership:
@@ -397,7 +397,7 @@ def _notify_task_edit(task, prev_assigned_to, prev_status):
 
     # 1. If the assignee changed, ping the new assignee specifically
     if task.assigned_to and task.assigned_to != prev_assigned_to and task.assigned_to not in notified:
-        create_notification(
+        notify_project_user(task.project,
             task.assigned_to,
             f"{actor_name} assigned you the task '{task.title}'",
             link,
@@ -411,10 +411,10 @@ def _notify_task_edit(task, prev_assigned_to, prev_status):
         message_template = f"{actor_name} edited the task '{task.title}'"
 
     if task.assigned_to and task.assigned_to not in notified:
-        create_notification(task.assigned_to, message_template, link)
+        notify_project_user(task.project, task.assigned_to, message_template, link)
         notified.add(task.assigned_to)
     if task.created_by and task.created_by not in notified:
-        create_notification(task.created_by, message_template, link)
+        notify_project_user(task.project, task.created_by, message_template, link)
 
 
 def _update_task_calendar_event(task, deadline, time_slot):
@@ -611,7 +611,7 @@ def edit_task(task_id):
                 return redirect(fallback_redirect)
 
             project = Project.query.get(task.project_id)
-            if not project or not OrgMember.query.filter_by(
+            if not project or not project_roster(project).filter_by(
                 org_id=project.org_id, user_id=assigned_id
             ).first():
                 flash('You can only assign tasks to members of this organization.', 'danger')
@@ -684,14 +684,14 @@ def toggle_status(task_id):
         link = url_for('projects.dashboard', project_id=task.project_id)
         notified = {current_user.id}
         if task.assigned_to and task.assigned_to not in notified:
-            create_notification(
+            notify_project_user(task.project,
                 task.assigned_to,
                 f"{actor_name} moved '{task.title}' to {task.status}",
                 link,
             )
             notified.add(task.assigned_to)
         if task.created_by and task.created_by not in notified:
-            create_notification(
+            notify_project_user(task.project,
                 task.created_by,
                 f"{actor_name} moved your task '{task.title}' to {task.status}",
                 link,
@@ -857,3 +857,61 @@ def export_csv():
             'Content-Disposition': f'attachment; filename={filename}'
         }
     )
+
+@tasks_bp.route('/my-day', methods=['GET', 'POST'])
+@login_required
+def my_day():
+    """Personal agenda. Team data and external calendars stay out of this view."""
+    from collections import Counter
+
+    now = datetime.now(timezone(timedelta(hours=5, minutes=30)))
+    today = now.date()
+    raw = request.form.get('day') if request.method == 'POST' else request.args.get('day', today.isoformat())
+    try:
+        day = date.fromisoformat(raw or '')
+    except ValueError:
+        abort(400)
+
+    if request.method == 'POST':
+        title = request.form.get('title', '').strip()
+        slot = request.form.get('time_slot', '')
+        if not title or len(title) > 100:
+            abort(400)
+        try:
+            when = datetime.strptime(slot, '%H:%M').time() if slot else None
+        except ValueError:
+            abort(400)
+        db.session.add(Task(user_id=current_user.id, title=title, deadline=day, time_slot=when))
+        db.session.commit()
+        flash('Added to My Day and My Tasks.', 'success')
+        return redirect(url_for('tasks.my_day', day=day.isoformat()))
+
+    items = Task.query.filter_by(
+        user_id=current_user.id, project_id=None, deadline=day
+    ).order_by(Task.time_slot.is_(None), Task.time_slot, Task.id).all()
+    counts = Counter(t.time_slot for t in items if t.time_slot and t.status != 'Completed')
+    groups = {}
+    upcoming = None
+    for item in items:
+        slot = item.time_slot
+        if slot is None:
+            label = 'Flexible'
+        elif slot.hour < 12:
+            label = 'Morning'
+        elif slot.hour < 17:
+            label = 'Afternoon'
+        else:
+            label = 'Evening'
+        groups.setdefault(label, []).append(item)
+        if (upcoming is None and slot and item.status != 'Completed'
+                and day == today and slot >= now.time().replace(second=0, microsecond=0)):
+            upcoming = item.id
+    response = current_app.make_response(render_template(
+        'my_day.html', day=day, today=today, items=items, counts=counts,
+        groups=groups, upcoming=upcoming,
+        done=sum(t.status == 'Completed' for t in items),
+        previous=day - timedelta(days=1) if day > date.min else None,
+        following=day + timedelta(days=1) if day < date.max else None,
+    ))
+    response.cache_control.no_store = True
+    return response

@@ -16,6 +16,17 @@
             {{ field('Project name', 'name', placeholder='e.g. Q3 Marketing Campaign', icon='folder', required=True, attrs='autofocus') }}
             {{ textarea_field('Description (optional)', 'description', placeholder='What is the goal of this project?', rows=3) }}
             {{ field('GitHub repository (optional)', 'repo_url', type='url', placeholder='https://github.com/owner/repo', icon='github') }}
+            <fieldset class="project-privacy">
+                <legend>Who can access this project?</legend>
+                <label><input type="radio" name="visibility" value="team" checked> Everyone in {{ org.name }}</label>
+                <label><input type="radio" name="visibility" value="restricted"> Restricted project</label>
+                <div class="project-picker">
+                    <p>You and team admins have access. Select any additional members below.</p>
+                    {% for member in candidates if member.user_id != current_user.id %}
+                    <label><input type="checkbox" name="members" value="{{ member.id }}"> @{{ member.user.username }}</label>
+                    {% endfor %}
+                </div>
+            </fieldset>
             <button type="submit" class="ui-btn ui-btn--primary ui-btn--lg ui-btn--block" style="margin-top:6px;">Create project <i data-lucide="arrow-right"></i></button>
         </form>
     </div>

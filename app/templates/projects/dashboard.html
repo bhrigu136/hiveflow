@@ -12,6 +12,20 @@
 </div>
 
 <div class="project-workspace" x-data="kanban()">
+    {% if access_choices %}
+    <details class="project-privacy">
+        <summary>Manage project access</summary>
+        <p>Removing access also unassigns open tasks. GitHub repository permissions are separate.</p>
+        {% for choice in access_choices %}
+        {% set granted = choice.user_id in allowed_ids %}
+        <form method="post" class="grant-row" action="{{ url_for('projects.update_access', project_id=project.id, membership_id=choice.id) }}">
+            <input type="hidden" name="csrf_token" value="{{ board_token }}">
+            <span>@{{ choice.user.username }}</span>
+            <button class="ui-btn ui-btn--secondary" name="action" value="{{ 'revoke' if granted else 'grant' }}">{{ 'Remove access' if granted else 'Grant access' }}</button>
+        </form>
+        {% endfor %}
+    </details>
+    {% endif %}
     <!-- Header -->
     <nav class="kb-breadcrumb">
         <a href="{{ url_for('orgs.list_orgs') }}">Teams</a> <span>/</span>
@@ -22,6 +36,7 @@
     <div class="ui-page-header">
         <div>
             <h1>{{ project.name }}</h1>
+            {% if project.restricted %}<span class="ui-badge">Restricted &middot; Team admins and selected members</span>{% endif %}
             {% if project.description %}<p class="ui-page-subtitle">{{ project.description }}</p>{% endif %}
         </div>
         <div class="ui-page-header-actions">

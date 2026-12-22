@@ -13,6 +13,7 @@ from flask import Blueprint, abort, render_template, request, redirect, url_for,
 from flask_login import login_user, logout_user, login_required, current_user
 from app.models import User, Task, LoginSession, ActivityLog
 from app.extensions import db, limiter
+from app.authz import visible_task_filter
 from app.mailer import send_via_brevo
 from app.security_utils import record_login_session, revoke_current_session, SESSION_KEY
 
@@ -591,7 +592,7 @@ def reset_password():
 @login_required
 def profile():
     # Keep track of stats for personal tasks only
-    my_tasks = [t for t in current_user.tasks if t.project_id is None]
+    my_tasks = Task.query.filter_by(user_id=current_user.id, project_id=None).all()
 
     today = datetime.now().date()
     total_tasks = len(my_tasks)
@@ -602,27 +603,16 @@ def profile():
     due_today = sum(1 for t in my_tasks if t.deadline == today and t.status != 'Completed')
 
     # --- Activity Log and Streaks ---
-    # The heatmap tracks ALL tasks completed (both personal and team tasks)
     overall_tasks = Task.query.filter(
-        db.or_(
-            db.and_(Task.user_id == current_user.id, Task.project_id.is_(None)),
-            Task.assigned_to == current_user.id
-        )
+        visible_task_filter(current_user.id), Task.status == 'Completed'
     ).all()
 
     activity_counts = {}
     for task in overall_tasks:
-        if task.status == 'Completed':
-            if task.deadline:
-                d_str = task.deadline.isoformat()
-            elif task.created_at:
-                if isinstance(task.created_at, datetime):
-                    d_str = task.created_at.date().isoformat()
-                else:
-                    d_str = task.created_at.isoformat()
-            else:
-                continue
-            activity_counts[d_str] = activity_counts.get(d_str, 0) + 1
+        day = task.deadline or task.created_at
+        if day:
+            key = (day.date() if isinstance(day, datetime) else day).isoformat()
+            activity_counts[key] = activity_counts.get(key, 0) + 1
 
     # Current streak (going backwards from today or yesterday)
     streak = 0

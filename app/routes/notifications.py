@@ -5,6 +5,7 @@ from flask import Blueprint, abort, redirect, render_template, request, url_for,
 from flask_login import login_required, current_user
 from app.models import Notification, Task, Project, OrgMember
 from app.extensions import db, limiter
+from app.authz import visible_task_filter, project_scope
 
 notifications_bp = Blueprint('notifications', __name__, url_prefix='/notifications')
 
@@ -73,14 +74,9 @@ def inbox():
     today = datetime.now(timezone.utc).date()
     reminders = []
     if days != "off":
-        # An old assignment must not outlive current team access.
-        member = db.session.query(OrgMember.id).filter(
-            OrgMember.org_id == Project.org_id, OrgMember.user_id == current_user.id).exists()
-        personal = db.and_(Task.project_id.is_(None), Task.user_id == current_user.id)
-        assigned = db.and_(Task.assigned_to == current_user.id, member)
         reminders = (db.session.query(Task.title, Task.deadline, Task.project_id, Project.name)
                      .outerjoin(Project, Project.id == Task.project_id)
-                     .filter(db.or_(personal, assigned), Task.status != "Completed",
+                     .filter(visible_task_filter(current_user.id), Task.status != "Completed",
                              Task.deadline <= today + timedelta(days=int(days)))
                      .order_by(Task.deadline, Task.id).limit(11).all())
     return _private("inbox.html", notices=page, view=view, default=default, days=days,
@@ -90,7 +86,7 @@ def inbox():
 def _project_access(project_id):
     project, role = (db.session.query(Project, OrgMember.role)
                      .join(OrgMember, OrgMember.org_id == Project.org_id)
-                     .filter(Project.id == project_id, OrgMember.user_id == current_user.id)
+                     .filter(Project.id == project_id, OrgMember.user_id == current_user.id, project_scope(current_user.id))
                      .first_or_404())
     return project, role
 
@@ -142,6 +138,6 @@ def announce(project_id):
     db.session.flush()
     link = url_for("discussions.view_discussion", discussion_id=post.id)
     notify_org_members(project.org_id, "Team announcement · " + title, link,
-                       exclude_user_id=current_user.id)
+                       exclude_user_id=current_user.id, project=project)
     db.session.commit()
     return redirect(link)

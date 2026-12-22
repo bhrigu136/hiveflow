@@ -4,7 +4,7 @@ from flask import Blueprint, render_template, request, redirect, url_for, flash,
 from flask_login import login_required, current_user
 from app.models import Discussion, DiscussionComment, Task, TaskComment
 from app.extensions import db, broadcast_event
-from app.utils import create_notification, notify_org_members
+from app.utils import notify_project_user, notify_org_members
 from app.authz import (check_project_access, require_org_member,
                        by_project, by_discussion, redirect_flash, json_403)
 
@@ -58,7 +58,7 @@ def create_discussion(project_id):
         project.org_id,
         f"{current_user.name or current_user.username} started a new discussion: {title}",
         url_for('discussions.list_discussions', project_id=project.id),
-        exclude_user_id=current_user.id,
+        exclude_user_id=current_user.id, project=project,
     )
 
     db.session.commit()
@@ -112,18 +112,19 @@ def add_discussion_comment(discussion_id):
         discussion.project.org_id,
         f"{current_user.name or current_user.username} commented on discussion '{discussion.title}'",
         url_for('discussions.view_discussion', discussion_id=discussion.id),
-        exclude_user_id=current_user.id,
+        exclude_user_id=current_user.id, project=discussion.project,
     )
 
     db.session.commit()
 
     # Trigger WebSocket Push Event for real-time instant rendering
-    broadcast_event(
-        f"private-project-{discussion.project.id}",
-        "new-comment",
-        {'discussion_id': discussion.id, 'comment': _comment_to_dict(comment)},
-        failure_desc=f"new-comment broadcast failed for discussion {discussion.id}",
-    )
+    if not discussion.project.restricted:
+        broadcast_event(
+            f"private-project-{discussion.project.id}",
+            "new-comment",
+            {'discussion_id': discussion.id, 'comment': _comment_to_dict(comment)},
+            failure_desc=f"new-comment broadcast failed for discussion {discussion.id}",
+        )
 
     if is_ajax:
         return jsonify({'ok': True, 'comment': _comment_to_dict(comment)})
@@ -164,11 +165,11 @@ def add_task_comment(task_id):
 
             notified_users = set()
             if task.assigned_to and task.assigned_to != current_user.id:
-                create_notification(task.assigned_to, f"{current_user.name or current_user.username} commented on your assigned task: {task.title}", url_for('projects.dashboard', project_id=task.project_id))
+                notify_project_user(task.project, task.assigned_to, f"{current_user.name or current_user.username} commented on your assigned task: {task.title}", url_for('projects.dashboard', project_id=task.project_id))
                 notified_users.add(task.assigned_to)
 
             if task.created_by and task.created_by != current_user.id and task.created_by not in notified_users:
-                create_notification(task.created_by, f"{current_user.name or current_user.username} commented on a task you created: {task.title}", url_for('projects.dashboard', project_id=task.project_id))
+                notify_project_user(task.project, task.created_by, f"{current_user.name or current_user.username} commented on a task you created: {task.title}", url_for('projects.dashboard', project_id=task.project_id))
 
         project_id = task.project_id
         if project_id:
@@ -177,7 +178,7 @@ def add_task_comment(task_id):
         db.session.commit()
 
         # Commit expires ORM objects. Broadcast the saved values only after success.
-        if project_id:
+        if project_id and not task.project.restricted:
             broadcast_event(
                 f"private-project-{project_id}",
                 "new-task-comment",

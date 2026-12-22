@@ -14,7 +14,50 @@ changes) will build on these same helpers.
 """
 from flask_login import current_user
 
-from app.models import OrgMember
+from app.models import OrgMember, Project, ProjectGrant, Discussion
+from app.extensions import db
+
+
+def project_scope(user_id):
+    """SQL predicate for a project with a current membership and matching grant."""
+    from sqlalchemy.orm import aliased
+    member = aliased(OrgMember)
+    return (db.select(member.id)
+            .outerjoin(ProjectGrant, db.and_(ProjectGrant.membership_id == member.id,
+                                             ProjectGrant.project_id == Project.id))
+            .where(member.user_id == user_id, member.org_id == Project.org_id,
+                   db.or_(Project.restricted.is_(False), member.role == 'Admin',
+                          ProjectGrant.project_id.isnot(None)))
+            .correlate(Project).exists())
+
+
+def project_roster(project):
+    query = OrgMember.query.filter_by(org_id=project.org_id)
+    if project.restricted:
+        grants = db.select(ProjectGrant.membership_id).where(ProjectGrant.project_id == project.id)
+        query = query.filter(db.or_(OrgMember.role == 'Admin', OrgMember.id.in_(grants)))
+    return query
+
+
+def visible_task_filter(user_id, *, include_created=False):
+    """Personal tasks and current team assignments for cross-workspace views.
+
+    Calendar also includes project tasks created by the user. Never credit
+    those to the creator in assignment reminders or contribution history.
+    """
+    from app.extensions import db
+    from app.models import Project, Task
+
+    projects = (db.select(Project.id)
+                .where(project_scope(user_id))
+                .correlate(None))
+    related = Task.assigned_to == user_id
+    if include_created:
+        related = db.or_(related, Task.user_id == user_id)
+    return db.or_(
+        db.and_(Task.project_id.is_(None), Task.user_id == user_id),
+        db.and_(Task.project_id.in_(projects), related),
+    )
 
 
 def is_org_member(org_id) -> bool:
@@ -52,12 +95,7 @@ def get_membership(org_id):
 
 
 def check_project_access(project) -> bool:
-    """True if the current user is in the project's organization.
-
-    Takes a Project object. Mirrors the helper previously duplicated in the
-    discussions and meetings blueprints.
-    """
-    return is_org_member(project.org_id)
+    return project_roster(project).filter_by(user_id=current_user.id).first() is not None
 
 
 # ─────────────────────────────────────────────────────────────────────────────
@@ -196,7 +234,11 @@ def require_org_member(resolver, on_deny):
         @functools.wraps(view)
         def wrapped(*args, **kwargs):
             access = resolver(kwargs)
-            if not is_org_member(access.org_id):
+            if isinstance(access.obj, (Project, Discussion)):
+                project = access.obj if isinstance(access.obj, Project) else access.obj.project
+                if not check_project_access(project):
+                    return on_deny(access)
+            elif not is_org_member(access.org_id):
                 return on_deny(access)
             return view(*args, **kwargs)
         return wrapped

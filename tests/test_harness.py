@@ -35,6 +35,6 @@ def test_all_tables_created(app):
     from app.extensions import db
     with app.app_context():
         # alembic_version is not created by create_all
-        assert len(db.metadata.tables) == 33
-        expected = {"notes_job", "calendar_delivery", "action_conversion", "private_attachment", "client_report"}
+        assert len(db.metadata.tables) == 34
+        expected = {"notes_job", "calendar_delivery", "action_conversion", "private_attachment", "client_report", "project_grant"}
         assert expected <= set(db.inspect(db.engine).get_table_names())
